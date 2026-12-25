@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+## Обязательные столбцы таблицы Parquet для построения карты.
 _REQUIRED = (
     "kind",
     "n",
@@ -21,6 +22,10 @@ _REQUIRED = (
 
 
 def _payload(file):
+    """Группирует точки P и Q по паре (W, L), проверяя статусы и уникальность координат.
+
+    @param file Локальный снимок Parquet.
+    """
     import pyarrow.parquet as pq
 
     methods, reasons, layers = {}, {}, {}
@@ -72,7 +77,12 @@ def _payload(file):
 
 
 def export_map(path, output):
-    """Сохраняет срезы (W, L) в JSON и возвращает абсолютный путь к файлу."""
+    """Записывает карту параметров в JSON с атомарной заменой файла.
+
+    @param path Исходная таблица Parquet.
+    @param output Путь для записи результата.
+    @return Абсолютный путь к записанной карте.
+    """
     file = Path(path).expanduser().resolve(strict=True)
     target = Path(output).expanduser().resolve()
     if not file.is_file():

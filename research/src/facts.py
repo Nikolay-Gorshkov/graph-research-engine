@@ -1,6 +1,4 @@
-"""Supplementary checks for every numerical table and the worked examples.
-Independent data fields for the evidence catalogue. No typeset text is read.
-"""
+"""Пересчёт чисел в таблицах и примерах по рёбрам и протоколам эксперимента."""
 
 import re
 from collections import Counter, defaultdict
@@ -28,10 +26,15 @@ from verify import (
 
 
 def fields(values):
+    """Нумерует извлечённые целые значения в порядке появления в таблице.
+
+    @param values Последовательность чисел в порядке столбцов.
+    """
     return {"v%d" % i: int(u) for i, u in enumerate(values)}
 
 
 def checksteps():
+    """Сверяет фактические промежуточные вершины маршрутов на колесе порядка 20."""
     # A signed walk is checked at its actual intermediate vertex, not just as a sum.
     left = [(1,), (1, 1), (4, -1), (4,), (4, 1), (10, -4), (1, 6), (4, 4), (10, -1), (10,)]
     right = [(1,), (1, 1), (-1, 4), (10, -6), (6, -1), (6,), (6, 1), (-6, -6), (10, -1), (10,)]
@@ -67,6 +70,7 @@ def checksteps():
 
 
 def verify4():
+    """Проверяет распределение межслойных рёбер в примере с четырьмя слоями."""
     # Two links per layer pair are forced for N=6, K=3, L=1 and D<=3.
     # Label vertices by the two slots used to reach each of the other layers.
     # In H_Q, an internal labelling is determined by the two three-vertex parts.
@@ -95,6 +99,7 @@ def verify4():
             rows1[v] |= 1 << u
 
         def extend(s):
+            """Перебирает допустимые продолжения частичной разметки."""
             out = 0
             while s:
                 v = s & -s
@@ -108,6 +113,10 @@ def verify4():
 
 
 def verify_tables(stat):
+    """Восстанавливает табличные поля из графов и результатов контрольных переборов.
+
+    @param stat Результаты контрольных вычислений.
+    """
     six = sorted(fcode(f) for f in solutions())
     assert len(six) == 4 and [f == tuple(Q) for f in six] == [False, True, False, False]
     tabs = {"t1": {str(i): fields(sum(f, ())) for i, f in enumerate(six)}}
@@ -128,6 +137,7 @@ def verify_tables(stat):
 
 
 def check_n4():
+    """Проверяет три значения внешней степени на трёх полных слоях порядка четыре."""
     cycle = [(4 * a + i, 4 * ((a + 1) % 3) + i + 2) for a in range(3) for i in (0, 1)]
     pairs = [(4 * a + i, 4 * b + i) for a, b in combinations(range(3), 2) for i in range(4)]
     D = []
@@ -138,6 +148,10 @@ def check_n4():
 
 
 def number_placement(F):
+    """Подсчитывает различные размеченные образы колеса по всем перестановкам шести вершин.
+
+    @param F Набор хорд выделенного цикла.
+    """
     G = graph(6, 3, F)
     return len(
         {
@@ -148,6 +162,7 @@ def number_placement(F):
 
 
 def verify_bounds():
+    """Сверяет обоснования нижних границ с соответствующими параметрами."""
     checks = Counter()
     for r in rows(I / "lower.csv"):
         n, k, w, l = key(r)
@@ -188,6 +203,7 @@ def verify_bounds():
 
 
 def main():
+    """Сопоставляет вычисленные поля с контрольной сводкой примеров."""
     if not __debug__:
         raise SystemExit("Запустите без -O")
     stat = load(O / "checked.json")

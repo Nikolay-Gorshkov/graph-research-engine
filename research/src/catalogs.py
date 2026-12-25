@@ -1,4 +1,4 @@
-"""Read-only check of the complete Q catalogues in the run-492 campaign."""
+"""Проверка полных каталогов цилиндров по исходным базам run-492 в режиме чтения."""
 
 import collections
 import csv
@@ -20,25 +20,41 @@ if not __debug__:
     raise SystemExit("Запустите без -O")
 if len(sys.argv) != 3:
     raise SystemExit("Параметры проверки: GRE_PROJECT GRE_STORAGE")
+## Каталог программ и результатов проверки.
 base = Path(__file__).resolve().parents[1]
+## Корень проекта с декодером GRE1.
 project = Path(sys.argv[1]).resolve()
+## Хранилище исходных реестров.
 data = Path(sys.argv[2]).resolve()
 sys.path.insert(0, str(project))
 from engine.codec import digest, fingerprint, implicit_count, unpack, virtual_at, virtual_rank  # noqa: E402
 
+## Выгрузка проверяемой серии.
 camp = data / "campaigns/001-main-8h/results/run-492"
 
 
 def read(p):
+    """Загружает выгрузку CSV с именованными столбцами.
+
+    @param p Путь к исходному CSV.
+    """
     with open(p, encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
 
 
 def sha(p):
+    """Вычисляет контрольную сумму файла для сверки с исходной серией.
+
+    @param p Путь к проверяемому файлу.
+    """
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
 def count(n):
+    """Вычисляет число классов по формуле обращения перестановок.
+
+    @param n Число вершин в колесе.
+    """
     # Involution count by the number of transpositions.
     f = math.factorial
     involutions = sum(f(n) // (2**j * f(j) * f(n - 2 * j)) for j in range(1 + n // 2))
@@ -46,10 +62,17 @@ def count(n):
 
 
 def check_one(shard, groups, binary):
+    """Сверяет явные и неявные каталоги цилиндров в одной части реестра.
+
+    @param shard Обозначение части реестра.
+    @param groups Задачи и основания, сгруппированные по части реестра.
+    @param binary Исполняемый файл независимой проверки.
+    """
     path = data / "database" / shard / "registry.sqlite"
     assert path.is_file()
 
     def clean():
+        """Проверяет, что рядом с базой нет непустого журнала незавершённой записи."""
         for suffix in ("-wal", "-journal"):
             adj = Path(str(path) + suffix)
             if adj.exists() and adj.stat().st_size:
@@ -99,6 +122,7 @@ def check_one(shard, groups, binary):
                     proc.stdin.write(bytes(chain.from_iterable(chords)))
 
                     def push(ext):
+                        """Передаёт внешние рёбра программе независимой проверки."""
                         assert len(ext) == n * w * l // 2
                         proc.stdin.write(bytes(chain.from_iterable(ext)))
 
@@ -152,6 +176,7 @@ def check_one(shard, groups, binary):
 
 
 def main():
+    """Проверяет полноту входной выборки и сопоставляет результаты с catalogs.json."""
     sums = {
         "parents.csv": "f0949c5784789cd47f3fe2da0f9ed0ebeab6b59ec1423b91db6a56f7664e39fa",
         "summary.csv": "94137e9ce839079033209fa4856897362e99912dd9afbabb25d989081bd6f144",
@@ -184,6 +209,7 @@ def main():
         )
 
         def cost(k):
+            """Оценивает загрузку по числу явно сохранённых классов."""
             return sum(int(q["classes"]) for q, _ in groups[k] if q["implicit"] == "0")
 
         with ProcessPoolExecutor(max_workers=3) as pool:

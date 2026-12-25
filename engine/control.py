@@ -16,10 +16,15 @@ import psutil
 from . import __version__, archive, planner, report, solver
 from .archive import js, one
 
+## Число байтов в гибибайте.
 GIB = 1024**3
 
 
 def usage(root):
+    """Суммирует размеры файлов реестра, журнала WAL и разделяемой памяти в байтах.
+
+    @param root Каталог реестра и отчётов.
+    """
     total = 0
     for name in ("registry.sqlite", "registry.sqlite-wal", "registry.sqlite-shm"):
         try:
@@ -30,6 +35,10 @@ def usage(root):
 
 
 def initialize(root):
+    """Помечает оборванные сессии при запуске и возвращает последнюю запись.
+
+    @param root Каталог реестра и отчётов.
+    """
     with archive.writer(root) as db, db:
         if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ValueError("Повреждён реестр. Восстановите его из копии")
@@ -45,35 +54,65 @@ def initialize(root):
 
 
 class Controller:
+    """Координирует рабочие потоки и сохраняет подтверждённые пакеты в одном реестре."""
+
     def __init__(self, root):
+        """Инициализирует состояние управляющего потока для каталога исследования.
+
+        @param root Каталог реестра и отчётов.
+        """
+        ## Каталог открытого реестра.
         self.root = Path(root).resolve()
         last = initialize(self.root)
+        ## Защита полей, общих для координатора и управляющих команд.
         self.lock = threading.RLock()
+        ## Событие для передачи команд ожидающему потоку.
         self.wake = threading.Event()
+        ## Процесс, для которого измеряется потребление ресурсов.
         self.proc = psutil.Process()
         self.proc.cpu_percent()
+        ## Управляющий поток активной сессии.
         self.thread = None
+        ## Параметры текущего или последнего запуска.
         self.config = planner.DEFAULTS | json.loads(last["config"]) if last else planner.DEFAULTS.copy()
+        ## Номер сессии в реестре.
         self.sid = last["id"] if last else None
+        ## Состояние сессии.
         self.status = last["status"] if last else "idle"
+        ## Время активной работы в секундах.
         self.elapsed = last["elapsed"] if last else 0
+        ## Причина последнего изменения состояния.
         self.message = last["message"] if last else ""
+        ## Список текущих заданий.
         self.active = []
+        ## Число проверяемых кандидатов в секунду.
         self.speed = 0
+        ## Запрос на синхронизацию журнала.
         self.saving = False
+        ## Время последнего замера и загрузка процессора.
         self.samples = (0, 0.0)
+        ## Момент остановки для запуска с ограничением по времени суток.
         self.deadline = (
             (datetime.fromisoformat(last["started"]).timestamp() + self.config["seconds"])
             if last and self.config["until"]
             else None
         )
+        ## Запрос паузы после текущего пакета.
         self.pause = False
+        ## Запрос на завершение без потери принятого пакета.
         self.stop = False
 
     def live(self):
+        """Проверяет, работает ли управляющий поток."""
         return bool(self.thread and self.thread.is_alive())
 
     def start(self, options=None, resume=False):
+        """Начинает расчёт или восстанавливает последнюю сессию.
+
+        @param options Настройки запуска.
+        @param resume Продолжить последнюю зарегистрированную сессию.
+        @return Идентификатор сессии после инициализации координатора.
+        """
         with self.lock:
             if self.live():
                 raise ValueError("Уже есть активная сессия")
@@ -107,6 +146,11 @@ class Controller:
         return self.sid
 
     def control(self, action, **kw):
+        """Передаёт управляющее действие и параметры действующей сессии.
+
+        @param action Запрошенное действие над сессией.
+        @param kw Параметры изменения бюджета или настроек.
+        """
         if action == "resume" and kw:
             raise ValueError("Возобновление не принимает изменения области")
         if action == "resume" and not self.live():
@@ -150,11 +194,17 @@ class Controller:
         return self.sid
 
     def wait(self, timeout=None):
+        """Ожидает завершения управляющего потока в пределах заданного времени.
+
+        @param timeout Максимальное время ожидания в секундах.
+        @return Состояние сессии на момент возврата.
+        """
         if self.thread:
             self.thread.join(timeout)
         return self.status
 
     def close(self):
+        """Запрашивает штатную остановку и дожидается завершения записи."""
         if self.live():
             try:
                 self.control("stop")
@@ -163,6 +213,12 @@ class Controller:
             self.wait()
 
     def snapshot(self, *, results=None):
+        """Читает итоги и, по запросу, страницу результатов в одной транзакции.
+
+        Сводка и выборка из реестра относятся к одному снимку. Состояние потоков меняется независимо.
+
+        @param results Тройка из фильтров, лимита строк и смещения либо None для одной сводки.
+        """
         with self.lock:
             elapsed = self.elapsed
             cfg = self.config.copy()
@@ -210,6 +266,11 @@ class Controller:
         )
 
     def _main(self, resume, ready):
+        """Управляет жизненным циклом сессии от регистрации до записи отчёта.
+
+        @param resume Продолжить последнюю зарегистрированную сессию.
+        @param ready Событие завершения инициализации.
+        """
         try:
             with archive.writer(self.root) as db:
                 with db:
@@ -287,6 +348,12 @@ class Controller:
             self.speed = 0
 
     def _run(self, db, cursor, resources):
+        """Выдаёт задачи рабочим потокам и публикует результаты на границах пакетов.
+
+        @param db Соединение SQLite с реестром.
+        @param cursor Номер следующей точки в сетке параметров.
+        @param resources Данные о потреблении ресурсов сессии.
+        """
         sid = self.sid
         grid = planner.Grid(self.config)
         base = self.elapsed
@@ -296,6 +363,7 @@ class Controller:
         prev_cpu = resources["cpu_seconds"]
 
         def sync():
+            """Сохраняет положение в сетке задач и состояние сессии."""
             resources["cpu_seconds"] = prev_cpu + sum(self.proc.cpu_times()[:2]) - cpu0
             db.execute(
                 "UPDATE sessions SET elapsed=?,status=?,config=?,resources=? WHERE id=?",

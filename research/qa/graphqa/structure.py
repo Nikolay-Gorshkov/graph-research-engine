@@ -6,6 +6,11 @@ from .common import CFG, calc
 
 
 def python_bfs(v, edges):
+    """Вычисляет диаметр, число наиболее удалённых пар и сумму расстояний.
+
+    @param v Общее число вершин графа.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     adj = [[] for _ in range(v)]
     for a, b in edges:
         adj[a].append(b)
@@ -28,6 +33,11 @@ def python_bfs(v, edges):
 
 
 def moore(v, d):
+    """Вычисляет наименьшую глубину, совместимую с границей Мура.
+
+    @param v Общее число вершин графа.
+    @param d Степень вершины построенного графа.
+    """
     capacity, h, layer = 1, 0, d
     while capacity < v:
         capacity += layer
@@ -37,6 +47,12 @@ def moore(v, d):
 
 
 def validate_score(v, d, score):
+    """Сверяет диапазоны метрик и тождества суммы расстояний при диаметрах от одного до трёх.
+
+    @param v Общее число вершин графа.
+    @param d Степень вершины построенного графа.
+    @param score Диаметр, число пар на диаметре и сумма расстояний.
+    """
     if len(score) != 3 or any(type(x) is not int for x in score):
         raise ValueError("Неверный формат Φ")
     D, q, T = score
@@ -53,6 +69,11 @@ def validate_score(v, d, score):
 
 
 def edge_set(edges, v):
+    """Нормализует рёбра, отвергая петли, повторы и недопустимые номера.
+
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param v Общее число вершин графа.
+    """
     out = set()
     for i, pair in enumerate(edges):
         if not isinstance(pair, (list, tuple)) or len(pair) != 2:
@@ -68,7 +89,15 @@ def edge_set(edges, v):
 
 
 def check_graph(params, edges, *, parent=None, expected=None, score=python_bfs):
-    """Сверяет размеченные копии колеса или цилиндра и проверяет степени каждого типа."""
+    """Проверяет степени каждого типа и совпадение размеченных копий с указанным основанием.
+
+    @param params Параметры этапов I, II или III.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param parent Полный список рёбер размеченного основания для сравнения.
+    @param expected Заявленная тройка показателей расстояний для сверки.
+    @param score Функция вычисления диаметра и распределения расстояний.
+    @return Порядок, степень, число рёбер, показатели расстояний и граница Мура.
+    """
     n, k, w, l, c, m = (params.get(a, default) for a, default in zip("NKWLCM", (None, None, 1, 0, 1, 0)))
     if any(type(x) is not int for x in (n, k, w, l, c, m)):
         raise ValueError("Параметры должны быть целыми")

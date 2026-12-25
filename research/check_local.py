@@ -27,21 +27,36 @@ from audit_nir import (
 
 
 def key5(r):
+    """Дополняет параметры цилиндра идентификатором фиксированного колеса.
+
+    @param r Строка таблицы параметров.
+    """
     return (*key(r), int(r["wheel_id"]))
 
 
 def table(archive, file):
+    """Читает из архива таблицу и проверяет уникальность комбинаций параметров и оснований.
+
+    @param archive Открытый архив протоколов специальных случаев.
+    @param file Имя файла с данными.
+    """
     rows = csv.DictReader(io.StringIO(archive.read(file).decode("utf-8-sig")))
     return index(list(rows), key5)
 
 
 def fixed_threshold(n, H):
+    """Проверяет существование перестановки, переводящей каждую несмежную пару в ребро.
+
+    @param n Число вершин в колесе.
+    @param H Множество рёбер основания.
+    """
     # Прямой поиск перестановки, переводящей все несмежные пары в рёбра H.
     F = pairs(n) - H
     Hh = graph(n, H)
     forb = graph(n, F)
 
     def rec(p):
+        """Достраивает частичное отображение с учётом уже назначенных соседей."""
         j = len(p)
         if j == n:
             return True
@@ -55,6 +70,10 @@ def fixed_threshold(n, H):
 
 
 def check(archive):
+    """Проверяет локальные минимумы и протоколы для 193 оснований с потерей одного шага.
+
+    @param archive Открытый архив протоколов специальных случаев.
+    """
     base = "analysis/cylinders/"
     tables = {
         "W2L1": table(archive, base + "matching_by_wheel.csv"),

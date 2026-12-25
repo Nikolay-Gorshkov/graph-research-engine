@@ -1,6 +1,4 @@
-"""Independent numeric records for labels, edge sets, paths, and discrete series.
-All fields are derived from valid graphs or an explicit combinatorial check.
-"""
+"""Проверка отмеченных путей, длин хорд и границ параметров."""
 
 from itertools import combinations
 
@@ -24,6 +22,7 @@ from verify import (
 
 
 def table2():
+    """Определяет пары длин хорд для симметричных колёс порядка 12 и степени четыре."""
     choices = {}
     for F in paired(12, 4):
         G = graph(12, 4, F)
@@ -47,12 +46,18 @@ def table2():
 
 
 def walk(adj, path):
+    """Сверяет рёбра маршрута и равенство его длины расстоянию между концами.
+
+    @param adj Списки смежности графа.
+    @param path Последовательность номеров вершин.
+    """
     assert all(v in adj[u] for u, v in zip(path, path[1:]))
     assert distances(adj, path[0])[path[-1]] == len(path) - 1
     return fields(path)
 
 
 def main():
+    """Проверяет отмеченные вершины, длины хорд и диапазоны параметров в примерах."""
     if not __debug__:
         raise SystemExit("Запустите без -O")
     f = load(O / "checked.json")
@@ -87,6 +92,7 @@ def main():
         assert a == d["D"]
 
         def length(i):
+            """Вычисляет циклические длины хорд, выходящих из выбранной вершины."""
             return sorted(min((i - j) % n, (j - i) % n) for j in g[i] if (j - i) % n not in [1, n - 1])
 
         out[name] = dict(
@@ -123,6 +129,7 @@ def main():
     assert len(data) == 113
 
     def check_range(ns, kmax):
+        """Подсчитывает допустимые параметры при заданных ограничениях на порядок и степень."""
         pairs = {(n, k) for n in ns for k in range(3, min(n, kmax + 1)) if n * k % 2 == 0}
         assert pairs <= set(data)
         return pairs

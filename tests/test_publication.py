@@ -10,13 +10,17 @@ from engine import archive as a
 from engine import audit, codec, export, journal, planner, solver
 from engine.control import Controller
 
+## Первое из двух оптимальных оснований при N = 6, K = 3.
 H0 = ((0, 2), (1, 4), (3, 5))
+## Основание с тремя противоположными хордами.
 H1 = ((0, 3), (1, 4), (2, 5))
+## Контрольное паросочетание между двумя копиями H0.
 E = ((0, 6), (1, 7), (2, 9), (3, 8), (4, 11), (5, 10))
 
 
 @pytest.fixture
 def db():
+    """Создаёт изолированную базу для проверки публикации."""
     with closing(sqlite3.connect(":memory:")) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON")
@@ -26,6 +30,15 @@ def db():
 
 
 def start(db, n=6, k=3, w=2, l=1, **overrides):
+    """Регистрирует тестовую область поиска в новой сессии.
+
+    @param db Соединение SQLite с реестром.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param overrides Переопределения настроек запуска.
+    """
     cfg = planner.validate_config(
         dict(n=n, k=k, w=w, l=l, strategy="catalog", engine="exact", stage="wheel" if w == 1 else "both")
         | overrides
@@ -35,10 +48,20 @@ def start(db, n=6, k=3, w=2, l=1, **overrides):
 
 
 def batch(db, cfg):
+    """Выполняет один пакет планировщика.
+
+    @param db Соединение SQLite с реестром.
+    @param cfg Проверенные параметры сессии.
+    """
     return solver.expand(db, planner.select(db, 1, cfg, 1000, 3), 3)
 
 
 def finish(db, cfg):
+    """Доводит выдачу пакетов до завершения.
+
+    @param db Соединение SQLite с реестром.
+    @param cfg Проверенные параметры сессии.
+    """
     for _ in range(500):
         jobs = batch(db, cfg)
         if not jobs:
@@ -50,6 +73,10 @@ def finish(db, cfg):
 
 
 def test_st01_partial_even_if_resealed(db):
+    """Выявляет неполную публикацию после повторного вычисления контрольных сумм.
+
+    @param db Соединение SQLite с реестром.
+    """
     p = a.ensure(db, 1, 6, 3)
     a.publish(db, 1, p, [solver.verified(6, 3, 1, 0, H0, ())], "пример", 0, {})
     q = a.ensure(db, 1, 6, 3, 2, 1, 0, p["id"])
@@ -72,6 +99,12 @@ def test_st01_partial_even_if_resealed(db):
     "column,value", [("l", 1), ("k", 2), ("n", 6), ("w", 3), ("ref", 999), ("version", "other")]
 )
 def test_sto02_db_and_read(db, column, value):
+    """Сверяет реакцию чтения и полного аудита на изменённое поле.
+
+    @param db Соединение SQLite с реестром.
+    @param column Имя изменяемого столбца.
+    @param value Новое значение изменяемого поля.
+    """
     finish(db, start(db, 4, 3, 2, 4))
     q = a.one(db, "SELECT * FROM tasks WHERE kind='Q'")
     assert q["classes"] == "1" and a.graph(db, q["id"])["diameter"] == 1
@@ -88,6 +121,10 @@ def test_sto02_db_and_read(db, column, value):
 
 
 def test_sto01_canonical_records(db):
+    """Проверяет требование каноничности сохранённых графов.
+
+    @param db Соединение SQLite с реестром.
+    """
     finish(db, start(db, 4, 3, implicit=False))
     r = a.one(db, "SELECT * FROM tasks WHERE kind='R'")
     assert r["complete"] and r["classes"] == "17"
@@ -102,11 +139,16 @@ def test_sto01_canonical_records(db):
 
 
 def test_implicit_repeat(db):
+    """Проверяет повторную публикацию неявного каталога.
+
+    @param db Соединение SQLite с реестром.
+    """
     finish(db, start(db, 4, 3))
     r = a.one(db, "SELECT * FROM tasks WHERE kind='R'")
     q = a.task(db, r["parent"])
 
     def views():
+        """Снимает состояние связанных таблиц для сравнения до и после операции."""
         return {a.graph(db, q["id"], i)["class_key"] for i in range(17)}
 
     before = views()
@@ -120,6 +162,11 @@ def test_implicit_repeat(db):
 
 @pytest.mark.parametrize("change", ["parent", "both", "lower", "empty", "metrics", "origin"])
 def test_worker_context(db, change):
+    """Проверяет связь ответа работника с исходным заданием.
+
+    @param db Соединение SQLite с реестром.
+    @param change Изменение проверяемой записи.
+    """
     cfg = planner.validate_config(dict(n=6, k=3, w=2, l=1, engine="exact", strategy="catalog"))
     t = a.ensure(db, 1, 6, 3, 2, 1, a.remember(db, 6, 3, H0, 2))
     a.publish(db, 1, t, [solver.verified(6, 3, 2, 1, H0, E)], "пример", 0, {})
@@ -148,6 +195,11 @@ def test_worker_context(db, change):
     "change", ["DELETE FROM branches WHERE length=3", "UPDATE branches SET done=1 WHERE length=3"]
 )
 def test_st03_branch_state(db, change):
+    """Обнаруживает несоответствие состояния ветви и подтверждённого пакета.
+
+    @param db Соединение SQLite с реестром.
+    @param change Изменение проверяемой записи.
+    """
     cfg = start(db, 10, 3, 1, 0, nodes=1)
     for _ in range(2):
         for j in batch(db, cfg):
@@ -166,6 +218,10 @@ def test_st03_branch_state(db, change):
 
 
 def test_repeat_lost_packet_and_rollback(db):
+    """Проверяет повторную выдачу задания и откат ошибочной публикации.
+
+    @param db Соединение SQLite с реестром.
+    """
     cfg = start(db, 10, 3, 1, 0, nodes=1)
     j = batch(db, cfg)[0]
     solver.commit(db, 1, j, solver.work(j))
@@ -184,6 +240,10 @@ def test_repeat_lost_packet_and_rollback(db):
 
 
 def test_resume_scope(tmp_path):
+    """Проверяет неизменность области поиска при продолжении.
+
+    @param tmp_path Временный каталог теста.
+    """
     c = Controller(tmp_path)
     try:
         c.start(dict(n="6", k=3, w=2, l=1, seconds=15, strategy="catalog"))
@@ -204,6 +264,10 @@ def test_resume_scope(tmp_path):
 
 
 def test_par02_mixed_checkpoint(db):
+    """Выявляет сочетание контрольных точек разных ветвей.
+
+    @param db Соединение SQLite с реестром.
+    """
     cfg = start(db, 6, 3, 1, 0, nodes=1, batch=1)
     points = []
     for _ in range(6):
@@ -218,6 +282,10 @@ def test_par02_mixed_checkpoint(db):
 
 
 def test_reader_new_transaction(tmp_path):
+    """Проверяет обновление снимка после перехода к новой транзакции.
+
+    @param tmp_path Временный каталог теста.
+    """
     with a.writer(tmp_path) as db, db:
         p = a.ensure(db, None, 6, 3)
         a.publish(db, None, p, [solver.verified(6, 3, 1, 0, H0, ())], "пример", 0, {})
@@ -232,6 +300,10 @@ def test_reader_new_transaction(tmp_path):
 
 
 def test_ex01_edited_partition(db):
+    """Обнаруживает изменение сохранённого разбиения перебора.
+
+    @param db Соединение SQLite с реестром.
+    """
     finish(db, start(db, 10, 3, 1, 0))
     p = a.task(db, 1)
     cert = json.loads(p["cert"])
@@ -245,6 +317,10 @@ def test_ex01_edited_partition(db):
 
 @pytest.mark.parametrize("index", [0.5, True, False, "0", None])
 def test_virtual_types(index):
+    """Проверяет типы допускаемых номеров неявного каталога.
+
+    @param index Номер класса с нуля.
+    """
     with pytest.raises(ValueError):
         codec.virtual_at(4, 1, index)
     for l in (1, 3):
@@ -255,6 +331,10 @@ def test_virtual_types(index):
 
 
 def test_virtual_reference(db):
+    """Сверяет ссылку на представителя неявного каталога.
+
+    @param db Соединение SQLite с реестром.
+    """
     finish(db, start(db, 4, 3))
     q = a.one(db, "SELECT * FROM tasks WHERE kind='Q'")
     g = a.graph(db, q["id"], 6)
@@ -270,6 +350,10 @@ def test_virtual_reference(db):
 
 
 def test_rederive_q_from_registry(db):
+    """Требует пересчёта Q по актуальным строкам реестра.
+
+    @param db Соединение SQLite с реестром.
+    """
     p = a.ensure(db, 1, 6, 3)
     a.publish(db, 1, p, [solver.verified(6, 3, 1, 0, H1, ())], "пример", 0, {})
     q = a.ensure(db, 1, 6, 3, 2, 1, 0, p["id"])
@@ -285,6 +369,10 @@ def test_rederive_q_from_registry(db):
 
 
 def test_attach_existing_result_to_q(db):
+    """Подключает ранее решённую локальную задачу к общей.
+
+    @param db Соединение SQLite с реестром.
+    """
     p = a.ensure(db, 1, 6, 3)
     a.publish(db, 1, p, [solver.verified(6, 3, 1, 0, H0, ())], "пример", 0, {})
     ref = a.remember(db, 6, 3, H0, 2)
@@ -304,6 +392,10 @@ def test_attach_existing_result_to_q(db):
 
 
 def test_terminal_state_rejected(db):
+    """Отклоняет сообщение о завершении с непустой точкой продолжения.
+
+    @param db Соединение SQLite с реестром.
+    """
     job = batch(db, start(db, 4, 3, 1, 0))[0]
     packet = solver.work(job)
     assert packet["done"] and not packet["state"]
@@ -317,6 +409,10 @@ def test_terminal_state_rejected(db):
 
 
 def test_branch_closure_keeps_neighbor_frontiers(db):
+    """Проверяет сохранность соседних состояний после завершения одной ветви.
+
+    @param db Соединение SQLite с реестром.
+    """
     cfg = start(db, 10, 3, 1, 0, nodes=1)
     for _ in range(3):
         for job in batch(db, cfg):
@@ -340,6 +436,10 @@ def test_branch_closure_keeps_neighbor_frontiers(db):
 
 
 def test_implicit_replaces_open_dfs(db):
+    """Проверяет замену незавершённого обхода неявным каталогом.
+
+    @param db Соединение SQLite с реестром.
+    """
     cfg = start(db, 4, 3, implicit=False, nodes=1)
     for _ in range(3):
         for job in batch(db, cfg):
@@ -353,6 +453,10 @@ def test_implicit_replaces_open_dfs(db):
 
 
 def test_replica_checkpoints_are_independent(db):
+    """Сверяет раздельное хранение точек продолжения независимых траекторий.
+
+    @param db Соединение SQLite с реестром.
+    """
     cfg = start(db, 10, 3, 1, 0, engine="anneal", steps=2)
     (first,) = batch(db, cfg)
     solver.commit(db, 1, first, solver.work(first))
@@ -372,6 +476,11 @@ def test_replica_checkpoints_are_independent(db):
 
 @pytest.mark.parametrize("method", ["joint-anneal", "q_sat"])
 def test_joint_witness_goes_to_its_own_r(db, method):
+    """Проверяет выбор правильной ветви R для совместно найденного графа.
+
+    @param db Соединение SQLite с реестром.
+    @param method Метод получения результата.
+    """
     p = a.ensure(db, 1, 6, 3)
     a.publish(db, 1, p, [solver.verified(6, 3, 1, 0, H1, ())], "пример", 0, {})
     q = a.ensure(db, 1, 6, 3, 2, 1, 0, p["id"])

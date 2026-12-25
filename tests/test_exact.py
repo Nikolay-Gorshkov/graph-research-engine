@@ -7,15 +7,26 @@ import pytest
 
 from engine import _native as ext
 
+## Дополнение выделенного цикла до полного графа порядка четыре.
 K4 = [(0, 2), (1, 3)]
 
 
 def edge(u, v):
+    """Упорядочивает пару номеров вершин.
+
+    @param u Первый конец ребра.
+    @param v Второй конец ребра.
+    """
     return min(u, v), max(u, v)
 
 
 def canon_brute(n, w, edges):
-    """Перебираем группу целиком, не фиксируем даже корень."""
+    """Находит минимальный образ полным перебором группы симметрий.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     if w == 1:
         maps = [tuple((r + sign * i) % n for i in range(n)) for sign in (-1, 1) for r in range(n)]
     else:
@@ -26,6 +37,11 @@ def canon_brute(n, w, edges):
 
 
 def wheel_brute(n, k):
+    """Перебирает допустимые хорды без отсечений нативного ядра.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     cycle = {edge(i, (i + 1) % n) for i in range(n)}
     domain = set(it.combinations(range(n), 2)) - cycle
     chords = set()
@@ -33,6 +49,7 @@ def wheel_brute(n, k):
     labeled = 0
 
     def close_next(i):
+        """Закрывает остаточную квоту очередной вершины."""
         nonlocal labeled
         if i == n:
             key = canon_brute(n, 1, chords)[0]
@@ -58,6 +75,13 @@ def wheel_brute(n, k):
 
 
 def collect(problem, ceiling=64, limit=5000, **options):
+    """Собирает результаты последовательных запусков точного поиска.
+
+    @param problem Набор параметров задачи для точного поиска.
+    @param ceiling Предел диаметра в точном поиске.
+    @param limit Максимальное число возвращаемых строк.
+    @param options Настройки запуска.
+    """
     state = b""
     items = []
     nodes = leaves = 0
@@ -78,11 +102,20 @@ def collect(problem, ceiling=64, limit=5000, **options):
 
 
 def as_minimum(items):
+    """Отбирает все решения с наименьшим найденным диаметром.
+
+    @param items Последовательность пар имён и значений.
+    """
     return {e: d for d, e in items if d == min(t for t, _ in items)}
 
 
 @pytest.mark.parametrize("n,k", [(n, k) for n in range(4, 9) for k in range(3, n) if n * k % 2 == 0])
 def test_wheel_exhaustive(n, k):
+    """Сравнивает нативный поиск с прямым перебором колёс.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     problem = n, k, 1, 0, []
     expected, labeled = wheel_brute(n, k)
     all_classes, _, _ = collect(problem, all=True)
@@ -96,6 +129,7 @@ def test_wheel_exhaustive(n, k):
 
 
 def test_n8_reference():
+    """Сверяет контрольные классы на восьми вершинах."""
     p = 8, 3, 1, 0, []
     items, _, _ = collect(p)
     assert ext.burnside(*p)["fixed"] == [31, 1, 3, 1, 15, 1, 3, 1] + [5, 9] * 4
@@ -114,6 +148,14 @@ def test_n8_reference():
     ],
 )
 def test_k4_cylinder(w, l, classes, labeled, d):
+    """Сравнивает диаметр и число классов для слоёв из полных графов порядка четыре.
+
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param classes Ожидаемое число классов.
+    @param labeled Число решений с различимыми метками.
+    @param d Диаметр графа.
+    """
     p = 4, 3, w, l, K4
     items, _, _ = collect(p, all=True)
     assert {t for t, _ in items} == {d}
@@ -136,6 +178,10 @@ def test_k4_cylinder(w, l, classes, labeled, d):
 
 @pytest.mark.parametrize("n", [10, 14])
 def test_complement(n):
+    """Проверяет переход к дополнению множества рёбер.
+
+    @param n Число вершин в колесе.
+    """
     p = n, 3, 1, 0, []
     q = n, n - 2, 1, 0, []
     sparse, _, _ = collect(p, all=True)
@@ -147,6 +193,7 @@ def test_complement(n):
 
 
 def test_wheel_selection_changes_cylinder():
+    """Проверяет разные локальные минимумы у двух оптимальных колёс."""
     wheels, _, _ = collect((6, 3, 1, 0, []))
     assert len(wheels) == 2
     diameters = []
@@ -169,12 +216,17 @@ def test_wheel_selection_changes_cylinder():
     ],
 )
 def test_checkpoint_each_node(p):
+    """Сверяет непрерывный обход с остановкой после каждого узла.
+
+    @param p Параметры обхода с контрольной точкой.
+    """
     whole = collect(p, all=True)
     split = collect(p, nodes=1, limit=1, all=True)
     assert whole == split
 
 
 def test_checkpoint_lower_threshold_and_integrity():
+    """Проверяет уменьшение порога и контроль целостности продолжения."""
     p = 10, 4, 1, 0, []
     raw = ext.exact(*p, 5, 800, 1, b"", {"all": True})
     state = raw["state"]
@@ -192,6 +244,7 @@ def test_checkpoint_lower_threshold_and_integrity():
 
 
 def test_generic_canonical_forms():
+    """Сопоставляет канонические формы с прямым действием группы."""
     rng = random.Random(68151)
     for w in range(2, 7):
         n = 4
@@ -206,6 +259,7 @@ def test_generic_canonical_forms():
 
 
 def test_64_bit_boundary():
+    """Проверяет работу масок на предельном порядке 64."""
     for p in [(64, 63, 1, 0, []), (4, 3, 16, 60, K4)]:
         items, _, _ = collect(p)
         assert [d for d, _ in items] == [1]
@@ -228,6 +282,10 @@ def test_64_bit_boundary():
     ],
 )
 def test_invalid(p):
+    """Проверяет отказ при недопустимой постановке задачи.
+
+    @param p Недопустимая комбинация параметров.
+    """
     with pytest.raises(ValueError):
         ext.exact(*p, 5, 10, 1)
 
@@ -235,6 +293,12 @@ def test_invalid(p):
 @pytest.mark.parametrize("n,k", [(4, 3), (8, 3), (8, 4), (9, 4), (10, 4), (10, 8), (10, 9)])
 @pytest.mark.parametrize("all_classes", [False, True])
 def test_anchor_partition(n, k, all_classes):
+    """Сверяет объединение разбиений по длиннейшей хорде с полным обходом.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param all_classes Перечислять также неоптимальные классы.
+    """
     problem = n, k, 1, 0, []
     whole, _, _ = collect(problem, all=all_classes)
     union = []
@@ -250,6 +314,7 @@ def test_anchor_partition(n, k, all_classes):
 
 
 def test_checkpoint_anchor_partition():
+    """Проверяет сохранение номера разбиения в контрольной точке."""
     p = 8, 3, 1, 0, []
     # EX01 получен до появления параметра anchor_length.
     legacy = bytes.fromhex("455830310408080602006b9e3be5216d61e9")

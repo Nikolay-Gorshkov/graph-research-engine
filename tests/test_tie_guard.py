@@ -4,7 +4,13 @@ from engine import _native, archive, audit, solver
 
 
 def test_equal_bound_keeps_both_parents_open(tmp_path):
+    """Запрещает преждевременное закрытие каталога при равенстве границ разных оснований.
+
+    @param tmp_path Временный каталог теста.
+    """
+
     def results(w, h=()):
+        """Получает полный перебор для контрольной задачи."""
         out = _native.exact(6, 4, w, w - 1, h, 2, 2000, 512, b"", {"all": True})
         assert out["done"]
         return [
@@ -28,6 +34,7 @@ def test_equal_bound_keeps_both_parents_open(tmp_path):
             groups.append((r, items[1:]))
 
         def expect(classes, complete):
+            """Сверяет число классов и признак полноты после очередной публикации."""
             archive.refresh(db, 1, q)
             assert q["proved"] and (q["ub"], int(q["classes"]), q["complete"]) == (2, classes, complete)
             audit.audit(db, q["id"])

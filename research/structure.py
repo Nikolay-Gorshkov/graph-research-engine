@@ -13,16 +13,23 @@ from pathlib import Path
 
 from families import add, diameter, dist, regular
 
+## Каталог сводок и проверочных программ.
 ROOT = Path(__file__).resolve().parent
 
 
 def check_copies(p, b, q):
-    """Внутри каждой копии берём простой путь. Дополнительные рёбра строим по § 1.6."""
+    """Строит связи заданной степени между копиями пути и проверяет связность.
+
+    @param p Число вершин в одной копии.
+    @param b Число одинаковых копий.
+    @param q Квота внешних соседей каждой вершины.
+    """
     n = p * b
     assert 0 < q <= p * (b - 1) and n * q % 2 == 0
     a = [set() for _ in range(n)]
 
     def edge(i, j):
+        """Добавляет ребро между различными копиями с проверкой отсутствия повтора."""
         i %= n
         j %= n
         assert i % b != j % b
@@ -61,6 +68,7 @@ def check_copies(p, b, q):
 
 
 def copies():
+    """Проверяет достижимость каждой допустимой квоты в заданном диапазоне."""
     tests = edges = 0
     counts = Counter()
     for p in range(2, 13):
@@ -76,7 +84,7 @@ def copies():
 
 
 def wheels():
-    """Сравниваем подсчёт маршрутов по последнему ребру с многочленами от матрицы."""
+    """Сопоставляет два способа подсчёта маршрутов без немедленного возврата по ребру."""
     count = rows = 0
     for ln in (ROOT / "inputs/witness357.jsonl").read_text().splitlines():
         r = json.loads(ln)
@@ -122,6 +130,7 @@ def wheels():
 
 
 def prisms():
+    """Сравнивает критерий по несмежным парам с прямым вычислением расстояний."""
     family = json.loads((ROOT / "results/family.json").read_text())
     ans = {}
     for label in "PQ":
@@ -148,6 +157,7 @@ def prisms():
                 good.add(perm)
 
         def inv(p):
+            """Вычисляет перестановку для обратного направления между слоями."""
             return tuple(p.index(i) for i in range(n))
 
         assert {inv(p) for p in good} == good
@@ -172,7 +182,7 @@ def prisms():
 
 
 def controls():
-    """Позиции в двух таблицах по внешним рёбрам, без ввода из текста работы."""
+    """Восстанавливает контрольные таблицы по внешним рёбрам графов."""
     result = json.loads((ROOT / "results/family.json").read_text())
     p2 = result["P2"]
     n = p2["n"]
@@ -185,6 +195,7 @@ def controls():
     assert len(mapped) == len(set(mapped)) == 6 and not (set(mapped) & missing)
 
     def fields(v):
+        """Нумерует поля строки в порядке обхода."""
         return {f"v{i}": x for i, x in enumerate(v)}
 
     matrix = {f"r{a}": {} for a in range(7)}
@@ -211,6 +222,7 @@ def controls():
 
 
 def counters():
+    """Проверяет состав каталогов и необходимые условия для второго этапа."""
     q = list(csv.DictReader((ROOT / "inputs/Q.csv").open(encoding="utf-8-sig")))
     p = list(csv.DictReader((ROOT / "inputs/p_tests.csv").open()))
     atlas = list(csv.DictReader((ROOT / "inputs/atlas.csv").open()))
@@ -288,6 +300,7 @@ def counters():
 
 
 def main():
+    """Сверяет структурные показатели с сохранённым протоколом."""
     if not __debug__:
         raise SystemExit("Уберите -O")
     data = dict(

@@ -10,10 +10,12 @@ import time
 import zipfile
 from pathlib import Path
 
+## Корень комплекта воспроизведения эксперимента.
 ROOT = Path(__file__).resolve().parent
 
 
 def main():
+    """Проверяет контрольные суммы и последовательно выполняет выбранный набор программ."""
     parser = argparse.ArgumentParser(description="Проверки к НИР о диаметре графа")
     parser.add_argument(
         "--full",
@@ -35,6 +37,7 @@ def main():
     print("Сверены контрольные суммы файлов комплекта:", len(records), flush=True)
 
     def invoke(file, *params, base=ROOT):
+        """Запускает проверку в отдельном процессе и останавливает серию при первом расхождении."""
         print("Проверка", file, *params, flush=True)
         t = time.monotonic()
         proc = subprocess.run(

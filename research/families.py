@@ -1,10 +1,4 @@
-"""Независимая проверка конструкций из второй редакции.
-
-python3 -B families.py
-python3 -B families.py --json             # вывести воспроизводимую сводку
-Входами служат параметры семейств и сохранённые таблицы расчётов.
-Для произвольных параметров за пределами теста нужны доказательства в НИР.
-"""
+"""Контрольные построения для колёс, цилиндров и блоков цилиндров."""
 
 import csv
 import json
@@ -14,24 +8,46 @@ from itertools import combinations, product
 from math import comb, isqrt
 from pathlib import Path
 
+## Каталог контрольных данных.
 ROOT = Path(__file__).resolve().parent
 
 
 def ceiling(a, b):
+    """Вычисляет округлённое вверх частное целых при положительном делителе.
+
+    @param a Делимое.
+    @param b Положительный делитель.
+    """
     return (a + b - 1) // b
 
 
 def add(g, x, y):
+    """Проверяет отсутствие петли и повтора и добавляет ребро в оба списка смежности.
+
+    @param g Списки смежности графа.
+    @param x Первый конец добавляемого ребра.
+    @param y Второй конец добавляемого ребра.
+    """
     assert x != y and y not in g[x]
     g[x].add(y)
     g[y].add(x)
 
 
 def regular(g, k):
+    """Проверяет степени, симметрию смежности и отсутствие петель.
+
+    @param g Списки смежности графа.
+    @param k Степень вершины внутри колеса.
+    """
     assert all(len(a) == k and i not in a and all(i in g[j] for j in a) for i, a in enumerate(g))
 
 
 def dist(g, s):
+    """Строит массив расстояний от одной вершины.
+
+    @param g Списки смежности графа.
+    @param s Исходная вершина.
+    """
     d = [-1] * len(g)
     d[s] = 0
     todo = deque([s])
@@ -46,11 +62,19 @@ def dist(g, s):
 
 
 def diameter(g):
+    """Находит наибольшее из расстояний по всем начальным вершинам.
+
+    @param g Списки смежности графа.
+    """
     return max(max(dist(g, x)) for x in range(len(g)))
 
 
 def within(g, h):
-    """Все шары сразу. Маски содержат свою центральную вершину."""
+    """Проверяет, покрывает ли каждый шар заданного радиуса весь граф.
+
+    @param g Списки смежности графа.
+    @param h Проверяемый радиус шара.
+    """
     n = len(g)
     masks = [1 << i for i in range(n)]
     for r in range(1, h + 1):
@@ -67,6 +91,11 @@ def within(g, h):
 
 
 def cycle(n, chords):
+    """Дополняет выделенный цикл заданными хордами.
+
+    @param n Число вершин в колесе.
+    @param chords Хорды одной копии колеса.
+    """
     g = [set() for _ in range(n)]
     for i in range(n):
         add(g, i, (i + 1) % n)
@@ -77,10 +106,16 @@ def cycle(n, chords):
 
 
 def chord(m, s):
+    """Строит колесо порядка 2m с хордой от каждой чётной вершины к нечётной.
+
+    @param m Число вершин каждой чётности.
+    @param s Сдвиг индекса в нечётной доле.
+    """
     return cycle(2 * m, [(2 * i, 2 * ((i + s) % m) + 1) for i in range(m)])
 
 
 def cubic():
+    """Сверяет формулы для противоположных хорд и нечётных шагов, включая шаг пять."""
     with (ROOT / "inputs/p_tests.csv").open() as f:
         atlas = {int(x["N"]): x for x in csv.DictReader(f) if x["K"] == "3"}
     for n, row in atlas.items():
@@ -98,6 +133,7 @@ def cubic():
     # Проверяются все вершины малых графов. После 128 вершин достаточно
     # представителей чётного и нечётного классов по сдвигу на две позиции.
     def calc(g):
+        """Вычисляет диаметр по всем вершинам или по двум орбитам сдвига на два."""
         if len(g) <= 128:
             return diameter(g)
         return max(max(dist(g, i)) for i in (0, 1))
@@ -137,10 +173,16 @@ def cubic():
 
 
 def lee(f, h):
+    """Считает целочисленные векторы с ограниченной суммой модулей координат.
+
+    @param f Число координат целочисленного вектора.
+    @param h Максимальная сумма модулей координат.
+    """
     return sum((1 << j) * comb(f, j) * comb(h, j) for j in range(min(f, h) + 1))
 
 
 def symmetric():
+    """Сравнивает биномиальную формулу для шара Ли с подсчётом по нормам."""
     pairs = 0
     for h in range(0, 7):
         for f in range(1, 6):
@@ -159,11 +201,16 @@ def symmetric():
 
 
 def bipartite_diameter(w, n):
-    """В слое индексы 0...n-1 принадлежат первой доле, n...2n-1 второй."""
+    """Строит соединение полных двудольных слоёв и вычисляет его диаметр.
+
+    @param w Число одинаковых слоёв.
+    @param n Размер одной доли основания.
+    """
     assert w >= 4 and n >= 2 * (w - 1)
     g = [set() for _ in range(2 * w * n)]
 
     def at(i, c, j):
+        """Переводит номер слоя, доли и позиции в общий номер вершины."""
         return 2 * i * n + c * n + j
 
     for a in range(w):
@@ -186,6 +233,7 @@ def bipartite_diameter(w, n):
 
 
 def bipartite():
+    """Проверяет достижимость заданного диаметра для двудольных оснований."""
     tested = 0
     for w in range(4, 14):
         for n in range(2 * (w - 1), 2 * (w - 1) + 7):
@@ -202,11 +250,15 @@ def bipartite():
 
 
 def extend(rows):
-    """Поиск увеличивающих путей в двудольном дополнении."""
+    """Добавляет совершенное паросочетание в двудольном дополнении.
+
+    @param rows Множества соседей каждой вершины первой доли, дополняемые на месте.
+    """
     n = len(rows)
     owner = [-1] * n
 
     def augment(i, seen):
+        """Ищет увеличивающий путь от заданной вершины левой доли."""
         for j in range(n):
             if j in rows[i] or j in seen:
                 continue
@@ -225,6 +277,10 @@ def extend(rows):
 
 
 def block_initial(n):
+    """Строит начальные межслойные связи и перестановку для двух цилиндров.
+
+    @param n Число вершин в колесе.
+    """
     parts = (n // 2, n - n // 2)
     r = ceiling(n, 4)
     rows = [set() for _ in range(n)]
@@ -247,6 +303,11 @@ def block_initial(n):
 
 
 def make_cylinder(n, rows):
+    """Соединяет два полных слоя по строкам матрицы смежности.
+
+    @param n Число вершин в колесе.
+    @param rows Индексы соседей в противоположном слое по строкам.
+    """
     g = [set() for _ in range(2 * n)]
     for i, j in combinations(range(n), 2):
         add(g, i, j)
@@ -258,6 +319,13 @@ def make_cylinder(n, rows):
 
 
 def validate_block(n, l, rows, f):
+    """Проверяет копии цилиндра, степени и достижимость в построенном блоке.
+
+    @param n Число вершин в колесе.
+    @param l Внешняя степень вершины в цилиндре.
+    @param rows Списки межслойных соседей внутри цилиндра.
+    @param f Перестановка партнёров между цилиндрами.
+    """
     g = make_cylinder(n, rows)
     regular(g, n - 1 + l)
     assert within(g, 2) == (1 if l == n else 2)
@@ -272,6 +340,7 @@ def validate_block(n, l, rows, f):
 
 
 def small_nonexistence():
+    """Исключает диаметр два при пяти вершинах в каждом полном слое и единичных квотах."""
     # Для N=5, L=1 все регулярные двудольные соединения двух полных
     # графов изоморфны. Обратный поиск отображает пары не-соседей в рёбра.
     n = 5
@@ -281,6 +350,7 @@ def small_nonexistence():
     count = Counter()
 
     def visit(chosen, available):
+        """Проверяет продолжения частичного сопоставления вершин двух цилиндров."""
         i = len(chosen)
         count[i] += 1
         if i == 2 * n:
@@ -298,6 +368,7 @@ def small_nonexistence():
 
 
 def blocks():
+    """Испытывает конструкции блока по обе стороны границы N = 4L."""
     tested = above = 0
     ex_min = ex_max = 0
     for n in range(4, 65):
@@ -339,6 +410,7 @@ def blocks():
 
 
 def main():
+    """Сопоставляет результаты по семействам с файлом families.json."""
     if not __debug__:
         raise SystemExit("Нужен Python без -O")
     report = dict(cubic=cubic(), cycles=symmetric(), bipartite=bipartite(), block=blocks())

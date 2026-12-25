@@ -1,3 +1,5 @@
+"""Контрольные коды GRE1 и индексация неявных каталогов."""
+
 import random
 from itertools import permutations
 
@@ -9,6 +11,10 @@ from engine import codec as c
 
 @pytest.mark.parametrize("n", range(4, 17))
 def test_virtual_catalog(n):
+    """Проверяет взаимную обратимость номера класса и его представителя.
+
+    @param n Число вершин в колесе.
+    """
     rng = random.Random(n)
     m = c.implicit_count(n)
     if n <= 8:
@@ -31,6 +37,7 @@ def test_virtual_catalog(n):
 
 
 def test_codec_random():
+    """Сверяет упаковку и декодирование случайных множеств рёбер."""
     rng = random.Random(451837)
     for _ in range(250):
         n = rng.randrange(4, 100) * 2
@@ -45,6 +52,7 @@ def test_codec_random():
 
 
 def test_admissible_bijection():
+    """Проверяет взаимную однозначность индексов и допустимых пар."""
     for n in range(4, 22):
         for w in range(1, 5):
             allowed = [
@@ -58,6 +66,7 @@ def test_admissible_bijection():
 
 
 def test_corrupt():
+    """Проверяет отказ при нарушении формата GRE1."""
     with pytest.raises(ValueError):
         c.pack(4, 3, 1, 0, [(0, 2), (2, 0)])
     with pytest.raises(ValueError):
@@ -82,7 +91,14 @@ def test_corrupt():
     ],
 )
 def test_gre1_normal_order(n, w, l, code, key):
-    """Фиксированные ключи GRE1 для всех способов кодирования, включая дополнения."""
+    """Сравнивает двоичные коды и ключи с контрольными записями GRE1.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param code Ожидаемое представление в GRE1.
+    @param key Ключ записи.
+    """
     if w == 1:
         edges = [(v, v + n // 2) for v in range(n // 2)]
     else:

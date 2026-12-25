@@ -5,13 +5,14 @@ import csv
 from collections import Counter, defaultdict
 from pathlib import Path
 
+## Каталог исходной и сводной таблиц.
 ROOT = Path(__file__).resolve().parent
 
 
 def render(source):
     """Группирует значения K для колёс и L для цилиндров по достигнутому минимуму.
 
-    @param source Сводная таблица эксперимента в формате CSV.
+    @param source Исходная таблица CSV.
     @return Текст Markdown с одной записью на каждую точку эксперимента.
     """
     tables = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))

@@ -1,4 +1,4 @@
-"""Контрольные серии из записки 06. Свидетель и граница проверяются раздельно."""
+"""Сравнение построенных графов с независимо вычисленными нижними оценками."""
 
 from math import comb
 
@@ -8,6 +8,16 @@ from engine import _native, rules, verify
 
 
 def construct(n, k, w=1, l=0, h=(), e=(), **options):
+    """Строит начальную конфигурацию без шагов улучшения и проверяет её показатели.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param e Рёбра между слоями в сквозной нумерации.
+    @param options Настройки запуска.
+    """
     r = _native.search(n, k, w, l, h, e, 0, 0, 0, 613, b"", options)
     assert r["steps"] == 0
     if h:
@@ -20,6 +30,10 @@ def construct(n, k, w=1, l=0, h=(), e=(), **options):
 
 @pytest.mark.parametrize("l", range(1, 26))
 def test_25_all_external_degrees(l):
+    """Сопоставляет конструкции и оценки для всех внешних степеней двух слоёв порядка 25.
+
+    @param l Внешняя степень вершины в цилиндре.
+    """
     n, k = 25, 4
     wheel = construct(n, k)
     h = wheel["chords"]
@@ -57,6 +71,7 @@ def test_25_all_external_degrees(l):
             assert proof["left"] == left > right == proof["right"]
 
 
+## Параметры семейства с тремя слоями при N = 4K + 6.
 FAMILY = [
     (k, l) for k in range(8, 41) for l in ((2, 3, 4) if k in (8, 9, 10, 11, 12, 16) else (2 + k % 3,))
 ]
@@ -64,6 +79,11 @@ FAMILY = [
 
 @pytest.mark.parametrize("k,l", FAMILY)
 def test_two_rows_and_independent_overlap(k, l):
+    """Проверяет трёхслойный цилиндр с двухрядным основанием и оценку по пересечениям.
+
+    @param k Степень вершины внутри колеса.
+    @param l Внешняя степень вершины в цилиндре.
+    """
     n = 4 * k + 6
     wheel = construct(n, k, start="two_rows")
     assert rules.bound(n, k)[0] == wheel["diameter"] == 2
@@ -79,6 +99,10 @@ def test_two_rows_and_independent_overlap(k, l):
 
 @pytest.mark.parametrize("n", (4, 5, 6, 8, 9, 12, 17, 25))
 def test_dense_bounds(n):
+    """Сверяет границы для плотных графов.
+
+    @param n Число вершин в колесе.
+    """
     for k in range(max(3, n // 2), n):
         if n * k % 2:
             continue
@@ -95,6 +119,7 @@ def test_dense_bounds(n):
 
 
 def test_reject_one_changed_copy_even_with_all_degrees_correct():
+    """Проверяет выявление замены хорд в одном слое при сохранении степеней."""
     n = 6
     p = [(0, 2), (1, 4), (3, 5)]
     q = [(0, 3), (1, 4), (2, 5)]
@@ -102,6 +127,7 @@ def test_reject_one_changed_copy_even_with_all_degrees_correct():
     cycle = [(i, (i + 1) % n) for i in range(n)]
 
     def full(h):
+        """Разворачивает списки хорд в полный набор рёбер."""
         return cycle + p + e + [(n + i, n + j) for i, j in cycle + h]
 
     verify.check(n, 3, 2, 1, p, e, full=full(p))
@@ -112,6 +138,7 @@ def test_reject_one_changed_copy_even_with_all_degrees_correct():
 
 
 def test_reject_broken_matching_and_disconnected_layers():
+    """Проверяет отказ при нарушении паросочетания или связности слоёв."""
     h = [(0, 2), (1, 3)]
     for e in ([(0, 4), (1, 4), (2, 6), (3, 7)], [(0, 4), (4, 0), (2, 6), (3, 7)]):
         with pytest.raises(ValueError):

@@ -12,6 +12,7 @@ from fields_nir import calc
 
 
 def main():
+    """Сравнивает вывод независимого перебора на семи слоях со всеми строками seven.csv."""
     with tempfile.TemporaryDirectory() as tmp:
         exe = pathlib.Path(tmp) / "check"
         subprocess.run(

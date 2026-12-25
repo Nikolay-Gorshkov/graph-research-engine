@@ -1,3 +1,5 @@
+"""Проверка жизненного цикла сессий и восстановления после остановки."""
+
 import json
 import sqlite3
 import subprocess
@@ -12,6 +14,11 @@ from engine.control import Controller
 
 
 def until(fn, timeout=5):
+    """Ждёт выполнения проверяемого условия в пределах тайм-аута.
+
+    @param fn Условие завершения ожидания.
+    @param timeout Максимальное время ожидания в секундах.
+    """
     t = time.monotonic() + timeout
     while time.monotonic() < t:
         if fn():
@@ -21,6 +28,11 @@ def until(fn, timeout=5):
 
 
 def execute(root, **cfg):
+    """Запускает сессию с тестовыми настройками и возвращает её снимок.
+
+    @param root Каталог реестра и отчётов.
+    @param cfg Проверенные параметры сессии.
+    """
     c = Controller(root)
     try:
         c.start(dict(mode="target", n=6, k=3, w=2, l=1, seconds=4, threads=2, strategy="catalog") | cfg)
@@ -31,6 +43,10 @@ def execute(root, **cfg):
 
 
 def test_lifecycle(tmp_path):
+    """Проверяет запуск, приостановку, продолжение и завершение сессии.
+
+    @param tmp_path Временный каталог теста.
+    """
     c = Controller(tmp_path)
     try:
         c.start(dict(n=13, k=6, stage="wheel", threads=2, seconds=4, strategy="catalog", batch=8))
@@ -67,6 +83,10 @@ def test_lifecycle(tmp_path):
 
 
 def test_unexpected_exit(tmp_path):
+    """Проверяет восстановление после внезапного завершения процесса.
+
+    @param tmp_path Временный каталог теста.
+    """
     # Принудительно прерывается только собственный тестовый процесс.
     proc = subprocess.Popen(
         [
@@ -96,6 +116,7 @@ def test_unexpected_exit(tmp_path):
     )
 
     def has_state():
+        """Определяет наличие сохранённого состояния поиска."""
         try:
             with closing(archive.connect(tmp_path)) as db:
                 return db.execute("SELECT count(*) FROM checkpoints").fetchone()[0] > 0
@@ -126,6 +147,10 @@ def test_unexpected_exit(tmp_path):
 
 
 def test_implicit_repeat(tmp_path):
+    """Сверяет повторный запуск на неявном каталоге.
+
+    @param tmp_path Временный каталог теста.
+    """
     s = execute(tmp_path, n=16, k=15)
     assert s["total"]["graphs"] == 2
     assert s["total"]["classes"] == str(10461418047368 + 1)
@@ -144,6 +169,10 @@ def test_implicit_repeat(tmp_path):
 
 
 def test_split(tmp_path):
+    """Сравнивает состав заданий при разбиении сессии.
+
+    @param tmp_path Временный каталог теста.
+    """
     for workers in [1, 3]:
         path = tmp_path / str(workers)
         assert execute(path, n=12, k=3, stage="wheel", batch=5, threads=workers)["total"]["complete"] == 1
@@ -164,6 +193,10 @@ def test_split(tmp_path):
 
 
 def test_budgets(tmp_path):
+    """Проверяет соблюдение условий остановки по ресурсам.
+
+    @param tmp_path Временный каталог теста.
+    """
     for key, value in [("ram_gb", 0.01), ("storage_gb", 0.0001), ("min_free_gb", 1000000)]:
         s = execute(tmp_path / key, **{key: value}, stage="wheel", n=14, k=6, seconds=0.5)
         assert s["status"] == "stopped"
@@ -176,6 +209,10 @@ def test_budgets(tmp_path):
 
 
 def test_archive_recovery(tmp_path):
+    """Проверяет восстановление данных из резервной копии.
+
+    @param tmp_path Временный каталог теста.
+    """
     path = tmp_path / "A"
     execute(path)
     copy = tmp_path / "B"
@@ -203,6 +240,10 @@ def test_archive_recovery(tmp_path):
 
 
 def test_sat_pipeline(tmp_path):
+    """Проверяет применение порогового решателя внутри вычислительной сессии.
+
+    @param tmp_path Временный каталог теста.
+    """
     res = execute(tmp_path, n=10, k=3, stage="wheel", strategy="proof", slice_ms=500)
     assert res["total"]["proved"] == 1
     with closing(archive.connect(tmp_path)) as db:
@@ -212,6 +253,10 @@ def test_sat_pipeline(tmp_path):
 
 
 def test_new_parent_invalidates_conditional(tmp_path):
+    """Проверяет пересмотр условной оценки после появления нового основания.
+
+    @param tmp_path Временный каталог теста.
+    """
     # Сначала заведомо более длинное колесо, затем оптимальный конкурент.
     n, k = 8, 3
     h1 = [(0, 2), (1, 3), (4, 6), (5, 7)]

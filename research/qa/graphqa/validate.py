@@ -9,6 +9,10 @@ from .structure import check_graph, edge_set
 
 
 def unique(fields):
+    """Проверяет уникальность имён полей при чтении JSON.
+
+    @param fields Пары имён и значений из декодера JSON.
+    """
     obj = dict(fields)
     if len(obj) != len(fields):
         raise ValueError("В JSON повторяется имя поля")
@@ -16,15 +20,31 @@ def unique(fields):
 
 
 def reject(value):
+    """Отклоняет нечисловые константы, которые стандартный декодер Python допускает в JSON.
+
+    @param value Встреченное в JSON обозначение константы.
+    """
     raise ValueError(f"Недопустимое значение {value}")
 
 
 def require(cond, reason):
+    """Прерывает разбор при нарушении условий входного формата.
+
+    @param cond Проверяемое условие.
+    @param reason Причина отклонения.
+    """
     if not cond:
         raise ValueError(reason)
 
 
 def audit(path: Path):
+    """Проверяет один граф с необязательным описанием исходного колеса или цилиндра.
+
+    Без списка родительских рёбер проверяется совпадение копий между собой.
+    Проверка отдельного графа не устанавливает минимальность его диаметра.
+
+    @param path Путь к файлу.
+    """
     path = Path(path).expanduser().absolute()
     name = str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)
     issues = []
@@ -42,9 +62,11 @@ def audit(path: Path):
     pointer = ""
 
     def problem(code, field, reason, evidence, fix, severity="critical"):
+        """Добавляет диагностику с указателем на поле проверяемого графа."""
         issues.append(issue(code, name + "#" + field, reason, evidence, fix, severity))
 
     def compare(obj, key, value, prefix):
+        """Сверяет переданное значение поля с результатом независимого пересчёта."""
         if key in obj and fingerprint(obj[key]) != fingerprint(value):
             problem(
                 "graph_field",

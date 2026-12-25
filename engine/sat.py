@@ -14,15 +14,30 @@ from pysat.solvers import Solver
 
 
 class _Budget(Exception):
-    """Незавершённое построение не даёт заключения о разрешимости."""
+    """Сигнал исчерпания бюджета построения формулы. Разрешимость остаётся неизвестной."""
 
 
+## Верхний предел числа дизъюнктов при построении модели.
 _MAX_CLAUSES = 220_000
+## Максимальный размер данных свидетельства в байтах.
 _MAX_BYTES = 32 * 1024**2
-_TRUE, _FALSE = 1, -1
+## Литерал, принудительно установленный в истину.
+_TRUE = 1
+## Отрицание первого литерала.
+_FALSE = -1
 
 
 def _check_spec(n, k, w, l, h, cap, target):
+    """Проверяет параметры задачи, порог и совместимость фиксированного основания.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param cap Верхнее ограничение на диаметр основания.
+    @param target Проверяемый порог диаметра.
+    """
     if any(type(x) is not int for x in (n, k, w, l, cap, target)):
         raise ValueError("Ожидались целочисленные параметры")
     if n < 4 or not 3 <= k < n or n * k % 2:
@@ -54,32 +69,58 @@ def _check_spec(n, k, w, l, h, cap, target):
 
 
 def _kind(spec):
+    """Определяет тип P, Q или R по параметрам запроса.
+
+    @param spec Проверенные параметры пороговой задачи.
+    """
     return "P" if spec["w"] == 1 else "Q" if spec["h"] is None else "R"
 
 
 class _Model:
-    """Номер 1 означает константу истина. Остальные номера выдаются по порядку."""
+    """Кодирует допустимые рёбра, квоты и достижимость в конъюнктивной нормальной форме.
+
+    Номер 1 зарезервирован для истины, −1 для лжи.
+    """
 
     def __init__(self, spec, deadline=float("inf")):
+        """Резервирует первый номер для истины и создаёт пустые таблицы переменных.
+
+        @param spec Проверенные параметры пороговой задачи.
+        @param deadline Предельная отметка монотонных часов.
+        """
+        ## Параметры проверяемого порога.
         self.spec = spec
+        ## Конец бюджета времени по монотонным часам.
         self.deadline = deadline
+        ## Дизъюнкты в порядке добавления.
         self.clauses = [[_TRUE]]
+        ## Последний выданный номер переменной.
         self.top = 1
-        self.x, self.y = {}, {}
+        ## Переменные хорд, общие для всех копий колеса.
+        self.x = {}
+        ## Переменные межслойных рёбер.
+        self.y = {}
 
     def check(self):
+        """Контролирует время и объём построенной формулы."""
         if len(self.clauses) > _MAX_CLAUSES:
             raise _Budget("Лимит числа дизъюнктов")
         if monotonic() >= self.deadline:
             raise _Budget("Лимит времени при построении")
 
     def fresh(self):
+        """Выделяет следующий номер булевой переменной."""
         self.top += 1
         if not (self.top & 511):
             self.check()
         return self.top
 
     def quota(self, incident, demand):
+        """Задаёт точное число выбранных рёбер, инцидентных одной вершине.
+
+        @param incident Списки литералов рёбер у каждой вершины.
+        @param demand Требуемое число выбранных рёбер у вершины.
+        """
         for row in incident:
             self.check()
             cnf = CardEnc.equals(row, bound=demand, top_id=self.top, encoding=EncType.seqcounter)
@@ -87,6 +128,11 @@ class _Model:
             self.clauses.extend(cnf.clauses)
 
     def both(self, a, b):
+        """Строит литерал для совместного выполнения двух условий.
+
+        @param a Первый литерал.
+        @param b Второй литерал.
+        """
         if a == _FALSE or b == _FALSE:
             return _FALSE
         if a == _TRUE or a == b:
@@ -98,6 +144,11 @@ class _Model:
         return z
 
     def any_of(self, terms, required):
+        """Кодирует дизъюнкцию вариантов с учётом констант.
+
+        @param terms Литералы возможных продолжений.
+        @param required Требование истинности дизъюнкции.
+        """
         if _TRUE in terms:
             return _TRUE
         terms = list(dict.fromkeys(t for t in terms if t != _FALSE))
@@ -112,7 +163,11 @@ class _Model:
         return z
 
     def diameter(self, adj, threshold):
-        """Шары с центром в каждой вершине. Единичная диагональ разрешает ожидание."""
+        """Кодирует достижимость всех вершин за ограниченное число шагов.
+
+        @param adj Списки смежности графа.
+        @param threshold Максимальное число шагов.
+        """
         size = len(adj)
         threshold = min(threshold, size - 1)
         if threshold == 1:
@@ -123,6 +178,7 @@ class _Model:
         memo = {1: adj}
 
         def layer(radius):
+            """Вычисляет литералы достижимости для очередного радиуса."""
             if radius in memo:
                 return memo[radius]
             a, b = layer(radius // 2), layer((radius + 1) // 2)
@@ -152,6 +208,7 @@ class _Model:
         self.check()
 
     def build(self):
+        """Формирует общие переменные хорд для всех слоёв и ограничения на внешние рёбра."""
         s = self.spec
         n, w, h = s["n"], s["w"], s["h"]
         size = n * w
@@ -191,6 +248,10 @@ class _Model:
         self.check()
 
     def edges(self, assignment):
+        """Восстанавливает выбранные рёбра по удовлетворяющему набору значений.
+
+        @param assignment Набор значений переменных, полученный от решателя.
+        """
         positives = {a for a in assignment if a > 0}
         chords = self.spec["h"] or [e for e, v in self.x.items() if v in positives]
         external = [e for e, v in self.y.items() if v in positives]
@@ -198,6 +259,12 @@ class _Model:
 
 
 def _artifact(model, status, certificate):
+    """Упаковывает описание запроса и свидетельство решателя для отдельной проверки.
+
+    @param model Построенная булева модель задачи.
+    @param status Статус пороговой задачи.
+    @param certificate Данные решения или вывода противоречия.
+    """
     payload = dict(
         params=model.spec,
         status=status,
@@ -212,7 +279,22 @@ def _artifact(model, status, certificate):
 
 
 def solve(n, k, w=1, l=0, h=None, cap=2, target=2, ms=200, conflicts=20000):
-    """P использует target. В Q дополнительно требуется D(H) <= cap. У R свой H."""
+    """Проверяет существование графа с диаметром не выше порога в пределах бюджета.
+
+    В задаче Q ограничение cap относится к колесу, а target к цилиндру.
+    Для R задано одно основание. Прерывание оставляет статус UNKNOWN.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param cap Верхнее ограничение на диаметр основания.
+    @param target Проверяемый порог диаметра.
+    @param ms Бюджет времени в миллисекундах.
+    @param conflicts Лимит конфликтов решателя.
+    @return Статус решения, статистика и доступное свидетельство.
+    """
     started = monotonic()
     spec = _check_spec(n, k, w, l, h, cap, target)
     if type(ms) is not int or type(conflicts) is not int or ms < 0 or conflicts < 0:
@@ -270,12 +352,15 @@ def solve(n, k, w=1, l=0, h=None, cap=2, target=2, ms=200, conflicts=20000):
 
 
 def _rup_line(line, top):
-    """GRE-SAT1 содержит ровно одно добавление или удаление на строку.
+    """Разбирает строку добавления или удаления дизъюнкта в свидетельстве GRE-SAT1.
 
     Разрешены десятичные ненулевые литералы без ведущих нулей, пробел
     и табуляция как разделители, конечный 0. Префикс d обозначает
     удаление непустого дизъюнкта. После противоречия допустимы только
     такие удаления, поскольку Glucose может дописать их при очистке.
+
+    @param line Строка вывода решателя.
+    @param top Наибольший допустимый номер переменной.
     """
     if (
         not isinstance(line, str)
@@ -299,11 +384,15 @@ def _rup_line(line, top):
 
 
 def _check_rup(model, proof, stats=None):
-    """Проверяем добавления с помощью распространения единичных литералов.
+    """Проверяет добавления распространением единичных литералов до получения противоречия.
 
     Удаления можно пропустить. Если отрицание очередного дизъюнкта
     противоречит подмножеству базы, то противоречит и полной базе.
     Здесь не вызываются solve() и сам решатель, создавший трассу.
+
+    @param model Построенная булева модель задачи.
+    @param proof Последовательность шагов вывода.
+    @param stats Показатели вычислительного пакета.
     """
     learned = 0
     closed = False
@@ -335,11 +424,18 @@ def _check_rup(model, proof, stats=None):
 
 
 def _check_witness(s, chords, external):
+    """Независимо проверяет граф, извлечённый из удовлетворяющего присваивания.
+
+    @param s Проверенная спецификация пороговой задачи.
+    @param chords Хорды одной копии колеса.
+    @param external Межслойные рёбра в сквозной нумерации.
+    """
     n, w = s["n"], s["w"]
     cycle = [(i, (i + 1) % n) for i in range(n)]
     internal = cycle + chords
 
     def valid(size, edges, degree, bound):
+        """Сверяет степени и расстояния с параметрами пороговой задачи."""
         graph = [set() for _ in range(size)]
         for i, j in edges:
             if i == j or j in graph[i]:
@@ -373,6 +469,10 @@ def _check_witness(s, chords, external):
 
 
 def unique_fields(pairs):
+    """Не допускает повторного задания одного поля в JSON-свидетельстве.
+
+    @param pairs Пары имён и значений полей.
+    """
     obj = dict(pairs)
     if len(obj) != len(pairs):
         raise ValueError("Повтор поля в доказательстве")
@@ -380,7 +480,12 @@ def unique_fields(pairs):
 
 
 def replay(artifact):
-    """Пересобирает формулу. Полученный вывод действует только при verified=True."""
+    """Восстанавливает запрос из артефакта и проверяет решение без доверия исходному запуску.
+
+    Результат применим к указанным параметрам только при verified=True.
+
+    @param artifact Двоичное свидетельство GRE-SAT1.
+    """
     if not isinstance(artifact, bytes) or not artifact.startswith(b"GRE-SAT1\n"):
         raise ValueError("Неизвестный формат SAT-артефакта")
     try:

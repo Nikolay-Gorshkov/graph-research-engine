@@ -12,10 +12,15 @@ from . import archive
 from .codec import all_edges, pairs, ring
 from .verify import validate, verify_record
 
+## Версия метаданных представителя.
 SCHEMA = "GRE/1"
+## Префикс второй строки расширенных форматов graph6 и sparse6.
 _MARKER = b"#GRE "
+## Кодировщики строк графов из NetworkX.
 _ENCODE = {"graph6": nx.to_graph6_bytes, "sparse6": nx.to_sparse6_bytes}
+## Декодировщики строк графов из NetworkX.
 _DECODE = {"graph6": nx.from_graph6_bytes, "sparse6": nx.from_sparse6_bytes}
+## Поля графа и его позиции, переносимые в метаданные.
 _FIELDS = (
     "n",
     "k",
@@ -36,16 +41,29 @@ _FIELDS = (
 
 
 def _dump(obj):
+    """Формирует однозначное представление метаданных в UTF-8.
+
+    @param obj Сериализуемая запись.
+    """
     return json.dumps(
         obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
 
 
 def _checksum(meta, payload):
+    """Вычисляет контрольную сумму метаданных и графической части файла.
+
+    @param meta Метаданные графа.
+    @param payload Двоичная часть записи.
+    """
     return hashlib.sha256(_dump(meta) + b"\n" + payload).hexdigest()
 
 
 def _validate(meta):
+    """Проверяет параметры и пределы формата до декодирования графа.
+
+    @param meta Метаданные графа.
+    """
     n, k, w, l = (meta.get(key) for key in "nkwl")
     validate(n, k, w, l)
     if n * w > 4096:
@@ -76,7 +94,12 @@ def _validate(meta):
 
 
 def encode(record, fmt):
-    """Вернуть проверенный граф. Для graph6 и sparse6 первая строка стандартная."""
+    """Сериализует проверенный граф с разметкой GRE/1.
+
+    @param record Данные одного представителя.
+    @param fmt Формат обмена данными.
+    @return Байты JSON или стандартная строка graph6 либо sparse6 с метаданными во второй строке.
+    """
     if fmt not in ("json", *_ENCODE):
         raise ValueError("Неизвестный формат графа")
     meta = {key: record[key] for key in _FIELDS if key in record}
@@ -104,6 +127,12 @@ def encode(record, fmt):
 
 
 def _parse_graph(payload, fmt, size):
+    """Разбирает стандартную запись графа и проверяет число его вершин.
+
+    @param payload Двоичная часть записи.
+    @param fmt Формат обмена данными.
+    @param size Число вершин графа.
+    """
     # Проверим размер до выделения узлов декодером. Поддерживаем короткий
     # префикс порядка до 62 включительно и четырёхбайтный до лимита сборки.
     prefix = b":" if fmt == "sparse6" else b""
@@ -125,6 +154,10 @@ def _parse_graph(payload, fmt, size):
 
 
 def _object(items):
+    """Отклоняет повторяющиеся имена полей JSON.
+
+    @param items Последовательность пар имён и значений.
+    """
     result = dict(items)
     if len(result) != len(items):
         raise ValueError("Повторяющийся ключ в метаданных")
@@ -132,7 +165,12 @@ def _object(items):
 
 
 def read(data: bytes, fmt) -> dict:
-    """Прочитать GRE/1, восстановить F₁, F₂ из графа, проверить все копии и D."""
+    """Восстанавливает цикл, хорды и внешние рёбра, сверяет все копии и пересчитывает диаметр.
+
+    @param data Содержимое файла в байтах.
+    @param fmt Формат обмена данными.
+    @return Проверенная запись представителя, включая восстановленную разметку.
+    """
     if fmt == "json":
         payload, raw = b"", data
     elif fmt in _DECODE:
@@ -186,6 +224,7 @@ def read(data: bytes, fmt) -> dict:
 
 # Числа классов могут быть сколь угодно длинными. Сохраняем их десятичными
 # строками, включая пустые таблицы, чтобы схема не зависела от первой порции.
+## Столбцы выгрузки задач в порядке записи.
 _COLUMNS = {
     "id": "int64",
     "kind": "string",
@@ -221,6 +260,11 @@ _COLUMNS = {
 
 
 def _batches(db, filters):
+    """Выдаёт порции строк таблицы с учётом заданных фильтров.
+
+    @param db Соединение SQLite с реестром.
+    @param filters Ограничения на поля задачи.
+    """
     params = {"all": 1, **(filters or {})}
     offset = 0
     while True:
@@ -237,7 +281,13 @@ def _batches(db, filters):
 
 
 def table(db, fmt, filters=None) -> bytes:
-    """Выгрузить задачи выбранных типов. По умолчанию включить ветви R."""
+    """Выгружает таблицу задач, включая по умолчанию ветви R.
+
+    @param db Соединение SQLite с реестром.
+    @param fmt Формат обмена данными.
+    @param filters Ограничения на поля задачи.
+    @return Байты файла CSV или Parquet.
+    """
     if fmt == "csv":
         sink = io.StringIO(newline="")
         writer = csv.DictWriter(sink, fieldnames=_COLUMNS, extrasaction="ignore")
@@ -259,7 +309,11 @@ def table(db, fmt, filters=None) -> bytes:
 
 
 def analyze(path) -> list[dict]:
-    """Агрегировать один локальный Parquet без смешивания ветвей R и задач Q."""
+    """Вычисляет сводку по Parquet отдельно для каждой пары этапа и типа задачи.
+
+    @param path Путь к локальной выгрузке Parquet.
+    @return Список сводных строк, сгруппированных по этапу и виду задачи.
+    """
     import duckdb
 
     file = Path(path).resolve(strict=True)

@@ -2,15 +2,23 @@
 
 from .verify import _edges, metrics, rebuild, validate
 
+## Описания правил, области применения и ссылки на обоснования.
 RULES = {}
 
 
 def rule(key, scope, description, section):
+    """Регистрирует область применения и обоснование правила вывода.
+
+    @param key Имя правила в реестре.
+    @param scope Типы задач, к которым применимо правило.
+    @param description Содержание правила.
+    @param section Номер раздела с обоснованием.
+    """
     RULES[key] = dict(
         version=1,
         scope=scope,
         description=description,
-        proof=f"Проектирование I–II/02 Границы и отсечения.md §{section}",
+        proof=f"docs/bounds.md §{section}",
     )
 
 
@@ -29,22 +37,16 @@ rule("overlap", "QR", "Вогнутая оценка покрытия замкн
 rule("family", "QR", "Три копии, N=4K+6, K≥8, 2≤L≤4", "4.4")
 rule("segments", "QR", "Разбиение маршрута на внутренние отрезки", 5)
 rule("monotone_l", "QR", "При W=2 добавление совершенного паросочетания", 6)
-RULES["energy"] = dict(
-    version=1,
-    scope="R",
-    description="Целочисленная энергия дальних пар",
-    proof="Проектирование I–II/07 Пример на 25 вершинах.md, спектральное ограничение",
-)
-RULES["implicit"] = dict(
-    version=1,
-    scope="QR",
-    description="W=2, L=N−1 либо L=1 при K=N−1 или D(H)=2 и N>2K+1",
-    proof="Проектирование I–II/05 Память и хранилище.md, перестановки. Расширение в docs/storage.md",
-)
+rule("energy", "R", "Целочисленная энергия дальних пар", "4.3")
+rule("implicit", "QR", "W=2, L=N−1 либо L=1 при K=N−1 или D(H)=2 и N>2K+1", 7)
 
 
 def moore(size, degree):
-    """Радиус охвата при ограничении степени в связном графе порядка ≥ 2."""
+    """Находит наименьшую глубину, при которой граница Мура допускает заданное число вершин.
+
+    @param size Число вершин графа.
+    @param degree Степень вершины.
+    """
     if type(size) is not int or type(degree) is not int or size < 2 or degree < 1:
         raise ValueError("Для границы Мура нужны целые порядок ≥ 2 и степень ≥ 1")
     if degree == 1 and size > 2:
@@ -62,13 +64,23 @@ def moore(size, degree):
 
 
 def anchor_min(n, k, t):
+    """Оценивает снизу длину самой длинной хорды при заданном пределе диаметра.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param t Заданный предел диаметра.
+    """
     if any(type(x) is not int or x <= 0 for x in (n, k, t)):
         raise ValueError("Для длины якоря нужны положительные целые параметры")
     return max((k + 1) // 2, ((n // 2) + t - 1) // t)
 
 
 def dual(n, chords):
-    """Дополнение в множестве неориентированных хорд выделенного цикла."""
+    """Возвращает дополнение набора хорд среди всех пар вне цикла.
+
+    @param n Число вершин в колесе.
+    @param chords Хорды одной копии колеса.
+    """
     if type(n) is not int or n < 4:
         raise ValueError("Для дополнения хорд требуется N ≥ 4")
     selected = _edges(chords, n)
@@ -80,6 +92,10 @@ def dual(n, chords):
 
 
 def far_graph(adj):
+    """Находит пары вершин без общего соседа, не соединённые ребром.
+
+    @param adj Списки смежности графа.
+    """
     return [
         (x, y)
         for x, nb in enumerate(adj)
@@ -89,10 +105,24 @@ def far_graph(adj):
 
 
 def energy(far, v, m):
+    """Вычисляет обе части неравенства для целочисленного вектора на графе дальних пар.
+
+    @param far Пары на расстоянии больше двух.
+    @param v Целочисленные значения в вершинах.
+    @param m Множитель в правой части неравенства.
+    """
     return sum((v[a] - v[b]) ** 2 for a, b in far), m * sum(x * x for x in v)
 
 
 def spectral(n, k, w, l, far):
+    """Ищет вектор, нарушающий необходимое условие диаметра два.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param far Пары на расстоянии больше двух.
+    """
     if not far:
         return
     m = l * l - max(0, n * (w - 1) - (2 * k + 1) * l)
@@ -100,6 +130,7 @@ def spectral(n, k, w, l, far):
         return
 
     def vectors():
+        """Строит целочисленные векторы для проверки энергетической оценки."""
         for a in range(1, min(32, n // 2) + 1):
             yield [n // 4 - min(a * i % n, -a * i % n) for i in range(n)]
         v = [0] * n
@@ -119,6 +150,15 @@ def spectral(n, k, w, l, far):
 
 
 def segment_bound(n, k, w, l, cap, t):
+    """Оценивает число достижимых внешних вершин по длинам участков пути внутри слоёв.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param cap Верхнее ограничение на диаметр основания.
+    @param t Проверяемая длина маршрута.
+    """
     # dp[длина,число переходов] после внешнего шага, ещё нет последней внутренней части
     sphere = [1] + [min(n - 1, k * (k - 1) ** (a - 1)) if a <= cap else 0 for a in range(1, t + 1)]
     dp = {(0, 0): 1}
@@ -139,11 +179,20 @@ def segment_bound(n, k, w, l, cap, t):
 
 
 def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
-    """Нижняя оценка при известном верхнем пределе диаметра родителя.
+    """Получает нижнюю границу диаметра с перечнем применимых правил.
 
     Для R проверяем предел на самом H, включая быстрые возвраты.
     Для Q без заданного H вывод условный. При публикации граница должна
     охватывать всех оптимальных родителей, что проверяется через P.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param cap Верхнее ограничение на диаметр основания.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param disabled Имена правил, исключённых из расчёта.
+    @return Число и основания, на которых оно получено.
     """
     validate(n, k, w, l)
     if cap is not None and (type(cap) is not int or not moore(n, k) <= cap <= n - 1):
@@ -158,6 +207,7 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     cert = []
 
     def use(key, value, **data):
+        """Учитывает активное правило и сохраняет данные для повторной проверки."""
         nonlocal lb
         if key not in disabled:
             cert.append(dict(id=key, v=RULES[key]["version"], lb=value, **data))
@@ -193,6 +243,7 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
         use("returns", 3, minimum=returns)
 
     def score(c):
+        """Ограничивает вклад слоя в покрытие при заданном числе переходов в него."""
         return 2 * min(n, c * (k + 1) - mu * max(0, c - 1)) - c - c * c
 
     cover = l * l + (w - 1 - r) * score(q) + r * score(q + 1)

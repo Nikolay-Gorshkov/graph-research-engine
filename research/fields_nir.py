@@ -10,6 +10,7 @@ from audit_nir import key, obj, read, root
 
 
 def calc():
+    """Восстанавливает числовые поля отчёта из таблиц, примеров и протоколов перебора."""
     d = obj("nir.json")
     hist = read("inputs/atlas.csv")
     wheels = [v for v in hist if v["kind"] == "P"]
@@ -96,6 +97,7 @@ def calc():
 
 
 def main():
+    """Сверяет сводку с fields_nir.json и поддерживает отдельную выгрузку при первом запуске."""
     d = calc()
     if "--export" in sys.argv:
         with (root / "fields_nir.json").open("x", encoding="utf-8") as f:

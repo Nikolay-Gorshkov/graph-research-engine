@@ -10,20 +10,35 @@ import json
 
 from . import archive, rules, sat
 
+## Способы обоснования полноты каталога.
 COVERAGE = {"exhaustion", "implicit", "singleton", "isomorphism"}
 
 
 def _require(ok, reason):
+    """Отклоняет необоснованный переход к новой нижней границе.
+
+    @param ok Проверяемое условие.
+    @param reason Причина отклонения.
+    """
     if not ok:
         raise ValueError(reason)
 
 
 def _positive_id(value):
+    """Проверяет, что идентификатор является положительным целым числом.
+
+    @param value Проверяемая ссылка на задачу или свидетельство.
+    """
     _require(type(value) is int and value > 0, "Некорректная ссылка в доказательстве")
     return value
 
 
 def _parent_ceiling(t, p):
+    """Проверяет применимость ограничения на диаметр основания.
+
+    @param t Строка задачи из реестра.
+    @param p Запись родительской задачи P.
+    """
     _require(
         p["kind"] == "P" and (t["n"], t["k"]) == (p["n"], p["k"]),
         "Другая родительская область P",
@@ -34,7 +49,12 @@ def _parent_ceiling(t, p):
 
 
 def verify_artifact(db, t, data):
-    """Пересобрать КНФ и сопоставить доказанный предикат с текущей задачей."""
+    """Заново строит формулу и сверяет область доказательства с текущей задачей.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param data Байты подтверждения от порогового решателя.
+    """
     proof = sat.replay(data)
     par = proof["params"]
     _require(proof["verified"], "Проверка артефакта SAT не пройдена")
@@ -51,6 +71,11 @@ def verify_artifact(db, t, data):
 
 
 def _artifacts(db, t):
+    """Читает и проверяет сохранённые свидетельства для задачи.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     proofs = {}
     for a in db.execute("SELECT kind,digest,data FROM artifacts WHERE task=?", (t["id"],)):
         _require(a["kind"] == "sat", "Неизвестный вид артефакта")
@@ -66,6 +91,11 @@ def _artifacts(db, t):
 
 
 def _sat_link(proofs, c):
+    """Сверяет ссылку на доказательство неразрешимости с исключённым порогом.
+
+    @param proofs Проверенные результаты решателя.
+    @param c Проверяемый шаг обоснования.
+    """
     _require(
         set(c) == {"id", "v", "lb", "digest"} and isinstance(c["digest"], str),
         "Неверная ссылка SAT",
@@ -76,6 +106,12 @@ def _sat_link(proofs, c):
 
 
 def _monotone(visit, t, c):
+    """Проверяет допустимость переноса оценки между задачами с разными степенями.
+
+    @param visit Функция проверки зависимой задачи по её номеру.
+    @param t Строка задачи из реестра.
+    @param c Проверяемый шаг обоснования.
+    """
     _require(set(c) == {"id", "v", "lb", "source"}, "Неверные поля переноса границы")
     source = visit(_positive_id(c["source"]))
     _require(
@@ -97,6 +133,14 @@ def _monotone(visit, t, c):
 
 
 def _all_parents(db, visit, t, p, c):
+    """Проверяет охват оснований при выводе общей границы из локальных результатов.
+
+    @param db Соединение SQLite с реестром.
+    @param visit Функция проверки зависимой задачи по её номеру.
+    @param t Строка задачи из реестра.
+    @param p Запись родительской задачи P.
+    @param c Проверяемый шаг обоснования.
+    """
     _require(
         p is not None
         and p["complete"]
@@ -127,6 +171,14 @@ def _all_parents(db, visit, t, p, c):
 
 
 def _formula(t, c, h, cap, formulas):
+    """Сверяет сохранённый шаг с результатом повторного вычисления правила.
+
+    @param t Строка задачи из реестра.
+    @param c Проверяемый шаг обоснования.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param cap Верхнее ограничение на диаметр основания.
+    @param formulas Правила, к которым относится данная граница.
+    """
     # Ранее проверенная более широкая область остаётся пригодной после
     # уменьшения UB у P. Сохраняем исходную область аргументов формулы.
     recorded = c.get("cap", cap)
@@ -141,6 +193,7 @@ def _formula(t, c, h, cap, formulas):
 
     # Не допускаем совпадения True с 1 и 2.0 с 2 в целочисленном выводе.
     def key(item):
+        """Формирует ключ для сопоставления экземпляров одного правила."""
         return json.dumps(item, sort_keys=True, ensure_ascii=False, allow_nan=False)
 
     _require(
@@ -150,7 +203,15 @@ def _formula(t, c, h, cap, formulas):
 
 
 def validate(db, t, visit):
-    """Перепроверить каждое основание и вернуть число проверенных артефактов."""
+    """Проверяет происхождение каждой заявленной нижней границы.
+
+    Границу для Q можно перенести с R, только если учтены все оптимальные основания.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param visit Функция проверки зависимой задачи по её номеру.
+    @return Число проверенных артефактов.
+    """
     _require(isinstance(t["cert"], str), "Отсутствует запись доказательств")
     cert = json.loads(t["cert"], object_pairs_hook=sat.unique_fields)
     _require(isinstance(cert, list), "Нужен список оснований границы")

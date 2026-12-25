@@ -11,6 +11,7 @@ from engine import _native, archive, codec, planner, rules, solver, verify
 
 @pytest.fixture
 def db():
+    """Подготавливает изолированный реестр для проверки каталога."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
@@ -22,6 +23,11 @@ def db():
 
 
 def start(db, **options):
+    """Регистрирует тестовую сессию с заданными настройками.
+
+    @param db Соединение SQLite с реестром.
+    @param options Настройки запуска.
+    """
     cfg = planner.validate_config(
         dict(n="6", k="3", w="2", l="1", strategy="catalog", engine="exact", batch=17) | options
     )
@@ -34,6 +40,13 @@ def start(db, **options):
 
 
 def run(db, sid, cfg, max_steps=400):
+    """Выполняет пакеты до завершения либо заданного предела.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param cfg Проверенные параметры сессии.
+    @param max_steps Максимальное число пакетов.
+    """
     for _ in range(max_steps):
         jobs = planner.select(db, sid, cfg, 50, 3)
         if not jobs:
@@ -53,7 +66,11 @@ def run(db, sid, cfg, max_steps=400):
 
 
 def brute_catalog(n, h):
-    """Все перестановки, отбор обратных пар, обычный BFS от каждой вершины."""
+    """Перечисляет все перестановки и проверяет диаметры обычным поиском в ширину.
+
+    @param n Число вершин в колесе.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    """
     inner = [(i, (i + 1) % n) for i in range(n)] + list(h)
     best = 2 * n
     winners = set()
@@ -86,6 +103,11 @@ def brute_catalog(n, h):
 
 @pytest.mark.parametrize("fixed_first", [False, True])
 def test_parent_catalogs(db, fixed_first):
+    """Сравнивает накопленные каталоги по основаниям с независимым перебором.
+
+    @param db Соединение SQLite с реестром.
+    @param fixed_first Порядок обработки фиксированного и свободного оснований.
+    """
     if fixed_first:
         run(db, *start(db, stage="cylinder", fixed="0-3,1-4,2-5"))
     sid, cfg = start(db, nodes=127)
@@ -123,6 +145,10 @@ def test_parent_catalogs(db, fixed_first):
 
 
 def test_transfer_changes_coordinates_not_catalog(db):
+    """Сверяет перенумерацию классов при переносе на изоморфное колесо.
+
+    @param db Соединение SQLite с реестром.
+    """
     n, k = 8, 4
     a = ((0, 2), (0, 4), (1, 3), (1, 6), (2, 5), (3, 7), (4, 6), (5, 7))
     b = ((0, 2), (0, 4), (1, 4), (1, 6), (2, 5), (3, 6), (3, 7), (5, 7))
@@ -153,6 +179,10 @@ def test_transfer_changes_coordinates_not_catalog(db):
 
 
 def test_wrong_parent_rejected_even_for_valid_graph(db):
+    """Проверяет отказ при допустимом графе с чужим основанием.
+
+    @param db Соединение SQLite с реестром.
+    """
     sid, _ = start(db)
     h = ((0, 3), (1, 4), (2, 5))
     other = ((0, 2), (1, 4), (3, 5))
@@ -168,6 +198,7 @@ def test_wrong_parent_rejected_even_for_valid_graph(db):
 
 
 def test_bounds_apply_only_to_their_domain():
+    """Проверяет ограничения применимости нижних оценок."""
     h = codec.pairs((i, (i + 7) % 25) for i in range(25))
     assert verify.check(25, 4, 1, 0, h)["diameter"] == 3
     lb, cert = rules.bound(25, 4, 2, 4, cap=3, h=h)
@@ -189,6 +220,10 @@ def test_bounds_apply_only_to_their_domain():
 
 
 def test_implicit_all_small_and_random_access(db):
+    """Сравнивает прямой доступ с полным перечислением на малых каталогах.
+
+    @param db Соединение SQLite с реестром.
+    """
     for n in range(4, 9):
         wanted = set()
         for perm in permutations(range(n)):
@@ -216,6 +251,10 @@ def test_implicit_all_small_and_random_access(db):
 
 
 def test_checkpoint_and_graph_integrity(db):
+    """Проверяет выявление изменений графа и контрольной точки.
+
+    @param db Соединение SQLite с реестром.
+    """
     sid, cfg = start(db, stage="wheel", nodes=1, n="10", k="4")
     for _ in range(2):
         (job,) = planner.select(db, sid, cfg, 50, 1)
@@ -241,6 +280,12 @@ def test_checkpoint_and_graph_integrity(db):
     ],
 )
 def test_orbit_sum_after_resume(problem, classes, labeled):
+    """Сверяет число классов и сумму размеров орбит после продолжения.
+
+    @param problem Набор параметров задачи для точного поиска.
+    @param classes Ожидаемое число классов.
+    @param labeled Число решений с различимыми метками.
+    """
     n, _, w, _, _ = problem
     counter = _native.burnside(*problem)
     assert (counter["classes"], counter["labeled"]) == (classes, labeled)
@@ -263,6 +308,10 @@ def test_orbit_sum_after_resume(problem, classes, labeled):
 
 
 def test_parallel_branch_archive_resume(db):
+    """Проверяет восстановление отдельных ветвей параллельного поиска.
+
+    @param db Соединение SQLite с реестром.
+    """
     sid, cfg = start(db, stage="wheel", n="10", k="4", nodes=31, batch=13)
     # Сначала строится верхняя граница. После выдачи нескольких ветвей
     # уменьшаем число исполнителей до одного и затем меняем снова.

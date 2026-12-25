@@ -1,4 +1,4 @@
-"""Регрессии P0, P2 и P3. Все манипуляции с SQL происходят строго в памяти."""
+"""Проверка цепочек доказательств и сертификатов на базе SQLite в памяти."""
 
 import hashlib
 import json
@@ -10,12 +10,15 @@ import pytest
 from engine import archive, audit, evidence, rules, sat, solver, verify
 from engine.journal import transaction
 
+## Хорды полного графа порядка четыре.
 K4 = ((0, 2), (1, 3))
+## Хорды контрольного кубического графа на восьми вершинах.
 CUBIC = ((0, 2), (1, 3), (4, 6), (5, 7))
 
 
 @pytest.fixture
 def db():
+    """Создаёт пустой реестр для проверки происхождения границ."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
@@ -28,6 +31,12 @@ def db():
 
 
 def attach(db, t, artifact):
+    """Связывает тестовое свидетельство с задачей.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param artifact Двоичное свидетельство GRE-SAT1.
+    """
     digest = hashlib.sha256(artifact).digest()
     db.execute(
         "INSERT INTO artifacts(task,kind,digest,data) VALUES(?,'sat',?,?)",
@@ -37,6 +46,12 @@ def attach(db, t, artifact):
 
 
 def set_limits(db, t, cert):
+    """Подменяет основание границы для последующей повторной проверки.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param cert Проверяемое обоснование границы.
+    """
     lb = max(c["lb"] for c in cert)
     db.execute(
         "UPDATE tasks SET lb=?,proved=(ub IS ? AND provisional=0),cert=? WHERE id=?",
@@ -45,6 +60,10 @@ def set_limits(db, t, cert):
 
 
 def cubic_case(db):
+    """Создаёт контрольную задачу с кубическим основанием.
+
+    @param db Соединение SQLite с реестром.
+    """
     t = archive.ensure(db, 1, 8, 3)
     sample = solver.verified(8, 3, 1, 0, CUBIC, ())
     archive.publish(db, 1, t, [sample], "контроль", 0, {})
@@ -63,6 +82,11 @@ def cubic_case(db):
     ],
 )
 def test_st02_rederive(db, cert):
+    """Проверяет повторный вывод границы по сохранённым полям.
+
+    @param db Соединение SQLite с реестром.
+    @param cert Проверяемое обоснование границы.
+    """
     t = cubic_case(db)
     with transaction(db):
         set_limits(db, t, cert)
@@ -72,6 +96,11 @@ def test_st02_rederive(db, cert):
 
 @pytest.mark.parametrize("bounds", [[3], [3, 2], [2, 3]])
 def test_sat01_check_every_link(db, bounds):
+    """Требует проверки каждой ссылки на свидетельство решателя.
+
+    @param db Соединение SQLite с реестром.
+    @param bounds Испытуемый набор границ.
+    """
     t = cubic_case(db)
     artifact = sat.solve(8, 3, target=1, ms=2000)["artifact"]
     assert sat.replay(artifact)["status"] == "UNSAT"
@@ -84,12 +113,17 @@ def test_sat01_check_every_link(db, bounds):
 
 @pytest.mark.parametrize("cap", [0, -1, 4, 1.0, True])
 def test_b_cap_invalid(cap):
+    """Проверяет недопустимые пределы диаметра основания.
+
+    @param cap Верхнее ограничение на диаметр основания.
+    """
     assert rules.bound(4, 3, 2, 1, 1, K4)[0] == rules.bound(4, 3, 2, 1, h=K4)[0] == 2
     with pytest.raises(ValueError):
         rules.bound(4, 3, 2, 1, cap, K4)
 
 
 def test_b_cap_wrong_scope():
+    """Запрещает предел, не охватывающий указанное колесо."""
     assert verify.check(8, 3, 1, 0, CUBIC)["diameter"] == 3
     with pytest.raises(ValueError):
         rules.bound(8, 3, 2, 1, 2, CUBIC)
@@ -100,6 +134,7 @@ def test_b_cap_wrong_scope():
 
 
 def test_b_dual_orientation():
+    """Сравнивает дополнения при смене ориентации записи пары."""
     h = [(2, 0), (1, 4), (3, 5)]
     other = rules.dual(6, h)
     assert len(other) == 6 and rules.dual(6, [(v, u) for u, v in h[::-1]]) == other
@@ -108,22 +143,35 @@ def test_b_dual_orientation():
 
 @pytest.mark.parametrize("edges", [[(2, 0), (0, 2)], [(0, 1)], [(5, 0)], [(6, 3)], [(4, 4)]])
 def test_b_dual_domain(edges):
+    """Проверяет, что дополнение определено только для допустимых хорд.
+
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     with pytest.raises(ValueError):
         rules.dual(6, edges)
 
 
 @pytest.mark.parametrize("graph", [[], [set()], [set(), set()]])
 def test_met01_domain(graph):
+    """Проверяет область определения показателей расстояния.
+
+    @param graph Проверяемая структура смежности.
+    """
     assert verify.metrics([{1}, {0}])["average"] == 1
     with pytest.raises(ValueError):
         verify.metrics(graph)
 
 
 def artifact_with(payload):
+    """Собирает тестовый артефакт с указанным содержимым.
+
+    @param payload Двоичная часть записи.
+    """
     return b"GRE-SAT1\n" + zlib.compress(json.dumps(payload).encode())
 
 
 def rup_payload():
+    """Готовит короткий вывод противоречия для тестирования разбора."""
     artifact = sat.solve(8, 3, target=1, ms=2000)["artifact"]
     assert sat.replay(artifact)["verified"]
     return json.loads(zlib.decompress(artifact[9:]))
@@ -133,6 +181,10 @@ def rup_payload():
     "suffix", ["invalid suffix", "d 0", "d 1", "d 0 1 0", "d 999999 0", "d -0 0", "0", "1 0"]
 )
 def test_sat02_reject_bad_end(suffix):
+    """Проверяет отклонение лишних данных после конца вывода.
+
+    @param suffix Данные, дописанные к свидетельству.
+    """
     payload = rup_payload()
     payload["proof"].append(suffix)
     result = sat.replay(artifact_with(payload))
@@ -143,6 +195,7 @@ def test_sat02_reject_bad_end(suffix):
 
 
 def test_sat02_deletion_after_end_and_missing_contradiction():
+    """Проверяет завершение вывода пустым дизъюнктом."""
     payload = rup_payload()
     payload["proof"].append("d 1 0")
     assert sat.replay(artifact_with(payload))["verified"]
@@ -151,12 +204,21 @@ def test_sat02_deletion_after_end_and_missing_contradiction():
 
 
 def recheck(db, t):
-    """Проверка оснований без старого аудитора. Не заменяет общий обход."""
+    """Перепроверяет основания границ отдельно от обхода всего архива.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     return evidence.validate(db, archive.task(db, t["id"]), lambda key: archive.task(db, key))
 
 
 @pytest.mark.parametrize("links", [1, 2])
 def test_sat01_correct_reference(db, links):
+    """Сверяет корректные ссылки с областью исходного доказательства.
+
+    @param db Соединение SQLite с реестром.
+    @param links Ссылки на свидетельства решателя.
+    """
     t = cubic_case(db)
     with transaction(db):
         sha = attach(db, t, sat.solve(8, 3, target=1, ms=2000)["artifact"])
@@ -166,6 +228,10 @@ def test_sat01_correct_reference(db, links):
 
 
 def test_sat01_false_link_to_sat_and_missing(db):
+    """Отклоняет ссылку на положительный ответ или отсутствующее доказательство.
+
+    @param db Соединение SQLite с реестром.
+    """
     t = cubic_case(db)
     with transaction(db):
         sha = attach(db, t, sat.solve(8, 3, target=2, ms=2000)["artifact"])
@@ -179,6 +245,10 @@ def test_sat01_false_link_to_sat_and_missing(db):
 
 
 def test_sat01_cannot_lift_local_or_narrow_exclusion(db):
+    """Не допускает распространения локального исключения на общий случай.
+
+    @param db Соединение SQLite с реестром.
+    """
     t = cubic_case(db)
     q = archive.ensure(db, 1, 8, 3, 2, 1, 0, t["id"])
     h = solver.canonical(8, 1, CUBIC, ())[0]
@@ -198,6 +268,10 @@ def test_sat01_cannot_lift_local_or_narrow_exclusion(db):
 
 
 def test_st02_formula_types_and_energy(db):
+    """Проверяет типы полей формул и энергетическое неравенство.
+
+    @param db Соединение SQLite с реестром.
+    """
     h = solver.canonical(25, 1, [(i, (i + 7) % 25) for i in range(25)], ())[0]
     ref = archive.remember(db, 25, 4, h, 3)
     t = archive.ensure(db, 1, 25, 4, 2, 4, ref)
@@ -213,6 +287,10 @@ def test_st02_formula_types_and_energy(db):
 
 
 def test_st02_duplicates_and_unknown_version(db):
+    """Проверяет отказ при повторе правила или неподдерживаемой версии.
+
+    @param db Соединение SQLite с реестром.
+    """
     t = cubic_case(db)
     for cert in ['[{"id":"moore","v":1,"lb":2,"lb":2}]', '[{"id":"moore","v":true,"lb":2}]']:
         with transaction(db):
@@ -222,6 +300,10 @@ def test_st02_duplicates_and_unknown_version(db):
 
 
 def test_st02_transfer_and_invalidating_source(db):
+    """Проверяет перенос границы после изменения исходной задачи.
+
+    @param db Соединение SQLite с реестром.
+    """
     less = archive.ensure(db, 1, 8, 3)
     more = archive.ensure(db, 1, 8, 4)
     transfer = dict(id="monotone_k", v=1, source=more["id"], lb=2)
@@ -245,6 +327,10 @@ def test_st02_transfer_and_invalidating_source(db):
 
 
 def test_st02_transfer_local_scope(db):
+    """Контролирует совпадение оснований при переносе локального результата.
+
+    @param db Соединение SQLite с реестром.
+    """
     refs = [archive.remember(db, 6, 3, h, 2) for h in [((0, 2), (1, 4), (3, 5)), ((0, 3), (1, 4), (2, 5))]]
     t = archive.ensure(db, 1, 6, 3, 2, 1, refs[0])
     for ref in refs:
@@ -259,6 +345,10 @@ def test_st02_transfer_local_scope(db):
 
 
 def test_st02_stale_cap_not_tighter(db):
+    """Проверяет область устаревшего ограничения на диаметр колеса.
+
+    @param db Соединение SQLite с реестром.
+    """
     t = cubic_case(db)
     q = archive.ensure(db, 1, 8, 3, 2, 1, 0, t["id"])
     # При известном примере P диаметра 3 можно использовать более широкий
@@ -276,6 +366,7 @@ def test_st02_stale_cap_not_tighter(db):
 
 
 def test_sat02_reject_bad_deletion_before_end():
+    """Выявляет неверно записанное удаление дизъюнкта."""
     payload = rup_payload()
     payload["proof"].insert(0, "d X 0")
     result = sat.replay(artifact_with(payload))
@@ -283,6 +374,7 @@ def test_sat02_reject_bad_deletion_before_end():
 
 
 def test_sat_boolean_not_cnf_literal():
+    """Исключает логические значения из целочисленных номеров литералов."""
     payload = rup_payload()
     assert payload["clauses"][0] == [1]
     payload["clauses"][0] = [True]
@@ -291,6 +383,11 @@ def test_sat_boolean_not_cnf_literal():
 
 
 def from_planner(db, **config):
+    """Получает тестовое задание через обычный планировщик.
+
+    @param db Соединение SQLite с реестром.
+    @param config Настройки проверяемой задачи.
+    """
     from engine import planner
 
     cfg = planner.validate_config(config)
@@ -305,6 +402,10 @@ def from_planner(db, **config):
 
 
 def test_sat01_solver_proof_and_scope(db):
+    """Сверяет свидетельство решателя с параметрами фактического запуска.
+
+    @param db Соединение SQLite с реестром.
+    """
     from_planner(db, n="10", k="3", stage="wheel", strategy="proof")
     p = archive.one(db, "SELECT * FROM tasks WHERE kind='P'")
     assert p["lb"] == p["ub"] == 3 and p["proved"] and not p["complete"]
@@ -317,6 +418,10 @@ def test_sat01_solver_proof_and_scope(db):
 
 
 def test_st02_all_parents(db):
+    """Проверяет полноту множества учтённых оснований.
+
+    @param db Соединение SQLite с реестром.
+    """
     from_planner(db, n="4", k="3", w="2", l="1", strategy="catalog")
     q = archive.one(db, "SELECT * FROM tasks WHERE kind='Q'")
     assert q["proved"] and q["complete"] and q["classes"] == "17"
@@ -339,6 +444,7 @@ def test_st02_all_parents(db):
 
 
 def test_auxiliary_integer_bounds():
+    """Проверяет целочисленные ограничения во вспомогательных формулах."""
     n = 2**55 + 2
     assert rules.anchor_min(n, 3, 2) == 2**53 + 1
     assert rules.anchor_min(n - 2, 3, 2) == 2**53
@@ -357,7 +463,12 @@ def test_auxiliary_integer_bounds():
     "n,k", [(4, 3), (6, 3), (8, 4), (10, 3), (13, 4), (16, 3), (23, 4), (25, 4), (38, 8)]
 )
 def test_st02_honest_bounds_preserved(db, n, k):
-    """Формулы до и после публикации H, в том числе при уменьшении cap."""
+    """Сверяет корректные границы до и после публикации основания.
+
+    @param db Соединение SQLite с реестром.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     from engine import _native
 
     p = archive.ensure(db, 1, n, k)

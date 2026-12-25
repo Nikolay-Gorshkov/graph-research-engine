@@ -9,11 +9,13 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+## Каталог с исходными графами и независимым проверяющим модулем.
 base = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(base))
 
 
 def series():
+    """Перечисляет свидетельства P, Q, R и примеры на шести и семи слоях с гистограммами расстояний."""
     data = base / "inputs"
     for s in (data / "witness357.jsonl").read_text().splitlines():
         z = json.loads(s)
@@ -31,6 +33,7 @@ def series():
 
 
 def main():
+    """Восстанавливает графы, запускает независимую проверку и побайтно сравнивает итоговый CSV."""
     from qa.graphqa.validate import audit
 
     if not __debug__:

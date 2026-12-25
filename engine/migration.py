@@ -13,6 +13,13 @@ from . import audit, codec, evidence, journal, solver, verify
 
 
 def _wheel(old, wid, n, k):
+    """Восстанавливает колесо из прежней схемы с проверкой параметров.
+
+    @param old Соединение с исходной базой версии 1.
+    @param wid Идентификатор колеса.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     row = store.one(old, "SELECT * FROM wheels WHERE id=?", wid)
     if (
         not row
@@ -28,6 +35,13 @@ def _wheel(old, wid, n, k):
 
 
 def _copy_graphs(old, db, t, new):
+    """Проверяет сохранённые графы перед переносом в новый каталог.
+
+    @param old Соединение с исходной базой версии 1.
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param new Запись соответствующей задачи в новом реестре.
+    """
     n, k, w, l = (t[x] for x in "nkwl")
     count = 0
     # Худшие объекты тоже сохраняются в истории.
@@ -48,6 +62,14 @@ def _copy_graphs(old, db, t, new):
 
 
 def _proofs(old, db, t, new, report):
+    """Восстанавливает основания границ, которые можно перепроверить при переносе.
+
+    @param old Соединение с исходной базой версии 1.
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param new Запись соответствующей задачи в новом реестре.
+    @param report Сводка перенесённых и отклонённых данных.
+    """
     # Применяются только заново подтверждённые факты о той же самой задаче.
     for obj in old.execute("SELECT * FROM artifacts WHERE task=?", (t["id"],)):
         try:
@@ -74,6 +96,12 @@ def _proofs(old, db, t, new, report):
 
 
 def _convert(old, db, report):
+    """Переносит задачи и проверенные графы в пустой реестр.
+
+    @param old Соединение с исходной базой версии 1.
+    @param db Соединение SQLite с реестром.
+    @param report Сводка перенесённых и отклонённых данных.
+    """
     mapping = {}
     original = {}
     for row in old.execute(
@@ -131,7 +159,11 @@ def _convert(old, db, report):
 
 
 def migrate(root, dest=None):
-    """Без dest проверка в одноразовой копии. Публикация каталога только после полной проверки."""
+    """Проверяет перенос базы v1 во временном каталоге. При наличии пути назначения сохраняет результат после проверки.
+
+    @param root Каталог реестра и отчётов.
+    @param dest Каталог назначения.
+    """
     root = Path(root).resolve(strict=True)
     file = root / "registry.sqlite"
     if not file.is_file() or file.is_symlink():

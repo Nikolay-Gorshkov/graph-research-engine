@@ -1,4 +1,4 @@
-"""Verify every stored wheel in the 51 complete run-492 wheel catalogues."""
+"""Проверка всех сохранённых колёс в 51 полном каталоге серии run-492."""
 
 import json
 import os
@@ -16,6 +16,11 @@ from catalogs import base, camp, data, digest, fingerprint, project, read, sha, 
 
 
 def verify(r, binary):
+    """Проверяет рёбра и контрольные суммы всех представителей одного полного каталога колёс.
+
+    @param r Строка таблицы параметров.
+    @param binary Исполняемый файл независимой проверки.
+    """
     n, k, d, m, task = [int(r[c]) for c in ("n", "k", "ub", "classes", "task")]
     path = data / "database" / r["shard"] / "registry.sqlite"
     assert path.is_file() and int(r["lb"]) == d
@@ -56,6 +61,7 @@ def verify(r, binary):
 
 
 def wheel_audit():
+    """Сверяет 51 полный каталог с выгрузкой и отчётом wheel_catalogs.json."""
     sums = {"summary.csv": "94137e9ce839079033209fa4856897362e99912dd9afbabb25d989081bd6f144"}
     assert all(sha(camp / f) == v for f, v in sums.items())
     pp = [r for r in read(camp / "summary.csv") if r["kind"] == "P" and r["complete"] == "1"]

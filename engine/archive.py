@@ -14,6 +14,7 @@ from .codec import digest, fingerprint, implicit_count, pack, unpack, virtual_at
 from .rules import bound
 from .verify import check
 
+## Определения таблиц, индексов и триггеров реестра SQLite.
 SCHEMA = (
     """
 CREATE TABLE IF NOT EXISTS sessions(
@@ -67,14 +68,25 @@ PRAGMA user_version=2;
 
 
 def js(x):
+    """Сериализует запись в компактный JSON с запретом NaN и бесконечностей.
+
+    @param x Объект, допускающий сериализацию в JSON.
+    """
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 class _Reader(sqlite3.Connection):
+    """Соединение только для чтения со штампом последнего проверенного снимка."""
+
+    ## Версия снимка в текущем соединении после успешного аудита.
     verified_snapshot = None
 
 
 def validate_read(db):
+    """Проверяет новый снимок перед чтением. Штампы разных соединений несопоставимы.
+
+    @param db Соединение SQLite с реестром.
+    """
     if isinstance(db, _Reader):
         if not db.in_transaction:
             db.execute("BEGIN")
@@ -93,6 +105,12 @@ def validate_read(db):
 
 
 def connect(root, write=False):
+    """Открывает реестр в режиме чтения или подготавливает схему для записи.
+
+    @param root Каталог реестра и отчётов.
+    @param write Режим записи с созданием схемы при первом запуске.
+    @return Соединение SQLite, которое закрывает вызывающая сторона.
+    """
     path = Path(root).resolve() / "registry.sqlite"
     if write:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -123,6 +141,10 @@ def connect(root, write=False):
 
 @contextmanager
 def writer(root):
+    """Удерживает блокировку на запись, пока открыт контекст координатора.
+
+    @param root Каталог реестра и отчётов.
+    """
     root = Path(root)
     root.mkdir(exist_ok=True, parents=True)
     with (root / "writer.lock").open("a") as lock:
@@ -139,11 +161,23 @@ def writer(root):
 
 
 def one(db, sql, *params):
+    """Читает первую строку запроса.
+
+    @param db Соединение SQLite с реестром.
+    @param sql Текст запроса с параметрами.
+    @param params Значения подстановок в запросе.
+    @return Словарь полей или None, если результат пуст.
+    """
     r = db.execute(sql, params).fetchone()
     return dict(r) if r else None
 
 
 def task(db, id):
+    """Извлекает строку задачи по идентификатору. Отсутствие записи считается ошибкой.
+
+    @param db Соединение SQLite с реестром.
+    @param id Идентификатор задачи в реестре.
+    """
     t = one(db, "SELECT * FROM tasks WHERE id=?", id)
     if not t:
         raise ValueError("Задача не найдена")
@@ -152,11 +186,23 @@ def task(db, id):
 
 @lru_cache(maxsize=256)
 def _small_chords(n, k, h):
+    """Запоминает результат декодирования небольшого колеса по полному содержимому записи.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param h Полная двоичная запись хорд GRE1.
+    """
     # Ключ включает все байты. Не кешируем статус, ID строки, диаметр и снимок.
     return unpack(n, k, 1, 0, h)
 
 
 def wheel(db, id):
+    """Сверяет контрольную сумму и поисковый ключ колеса.
+
+    @param db Соединение SQLite с реестром.
+    @param id Идентификатор колеса в таблице wheels.
+    @return Хорды в нумерации выделенного цикла и сохранённый диаметр.
+    """
     obj = one(db, "SELECT * FROM wheels WHERE id=?", id)
     if not obj:
         raise ValueError("Колесо не найдено")
@@ -170,6 +216,15 @@ def wheel(db, id):
 
 
 def remember(db, n, k, h, d):
+    """Проверяет диаметр и каноничность колеса перед записью.
+
+    @param db Соединение SQLite с реестром.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param d Диаметр графа.
+    @return Идентификатор нового или уже сохранённого колеса.
+    """
     from .solver import canonical
 
     check(n, k, 1, 0, h, expected=d)
@@ -179,6 +234,14 @@ def remember(db, n, k, h, d):
 
 
 def _remember_verified(db, n, k, h, d):
+    """Ищет дубликат по ключу и сверяет хорды перед добавлением нового основания.
+
+    @param db Соединение SQLite с реестром.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param d Диаметр графа.
+    """
     blob = pack(n, k, 1, 0, h)
     key = fingerprint(n, k, 1, 0, h, blob)
     for row in db.execute("SELECT id FROM wheels WHERE n=? AND k=? AND key=?", (n, k, key)):
@@ -194,6 +257,11 @@ def _remember_verified(db, n, k, h, d):
 
 
 def domain(db, t):
+    """Проверяет тип задачи, версию и согласованность параметров в цепочке P, Q, R.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     from .verify import validate
 
     n, k, w, l = (t[x] for x in "nkwl")
@@ -224,11 +292,28 @@ def domain(db, t):
 
 
 def parents(db, p):
+    """Возвращает номера оснований, достигающих текущей верхней границы задачи P.
+
+    @param db Соединение SQLite с реестром.
+    @param p Запись родительской задачи P.
+    """
     return {r[0] for r in db.execute("SELECT wheel FROM graphs WHERE task=? AND d=?", (p["id"], p["ub"]))}
 
 
 @journal.atomic
 def ensure(db, sid, n, k, w=1, l=0, ref=0, parent=None):
+    """Находит задачу по параметрам или создаёт её с проверкой родительской связи.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param ref Идентификатор фиксированного колеса или ноль.
+    @param parent Родительская задача в реестре.
+    @return Строка реестра для заданных параметров.
+    """
     existing = one(db, "SELECT * FROM tasks WHERE n=? AND k=? AND w=? AND l=? AND ref=?", n, k, w, l, ref)
     if existing:
         if parent is not None and (w == 1 or (not ref and not existing["parent"])):
@@ -275,6 +360,16 @@ def ensure(db, sid, n, k, w=1, l=0, ref=0, parent=None):
 
 
 def checkpoint(db, tid, key, data=None, seed=0):
+    """Читает, записывает или удаляет состояние одной ветви поиска.
+
+    None означает чтение. Непустая запись заменяет состояние, пустая удаляет его.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    @param key Вид поиска и идентификатор ветви.
+    @param data None для чтения, непустые байты для записи, пустые для удаления.
+    @param seed Начальное состояние генератора случайных чисел.
+    """
     if data is None:
         journal.guard(db)
         row = one(db, "SELECT * FROM checkpoints WHERE task=? AND kind=?", tid, key)
@@ -293,6 +388,12 @@ def checkpoint(db, tid, key, data=None, seed=0):
 
 
 def changes(db, sid, t):
+    """Сохраняет показатели задачи перед первым изменением за сессию.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param t Строка задачи из реестра.
+    """
     db.execute(
         "INSERT OR IGNORE INTO changes VALUES(?,?,?,?,?,?,?)",
         (sid, t["id"], t["lb"], t["ub"], t["proved"], t["classes"], t["complete"]),
@@ -300,6 +401,16 @@ def changes(db, sid, t):
 
 
 def _update(db, sid, t, method, elapsed=0, stats=None, **kw):
+    """Обновляет запись задачи и историю изменения границ.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param t Строка задачи из реестра.
+    @param method Метод получения результата.
+    @param elapsed Затраченное время в секундах.
+    @param stats Показатели вычислительного пакета.
+    @param kw Поля строки задачи, которые требуется заменить.
+    """
     changes(db, sid, t)
     now = time.time()
     old = (t["lb"], t["ub"], t["proved"], t["complete"], t["classes"], t["provisional"])
@@ -343,6 +454,16 @@ def _update(db, sid, t, method, elapsed=0, stats=None, **kw):
 
 
 def _insert(db, sid, t, h, e, d, metrics):
+    """Записывает представителя после проверки совпадений с уже сохранёнными классами.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param t Строка задачи из реестра.
+    @param h Хорды фиксированного колеса в локальной нумерации.
+    @param e Рёбра между слоями в сквозной нумерации.
+    @param d Диаметр графа.
+    @param metrics Распределение расстояний и показатели графа.
+    """
     n, k, w, l = (t[x] for x in "nkwl")
     wid = t["ref"] or _remember_verified(db, n, k, h, d)
     hb = one(db, "SELECT h FROM wheels WHERE id=?", wid)["h"]
@@ -360,6 +481,13 @@ def _insert(db, sid, t, h, e, d, metrics):
 
 
 def lower(db, t, cap=None):
+    """Сопоставляет расчётные ограничения с проверенными границами соседних задач.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param cap Верхнее ограничение на диаметр основания.
+    @return Нижняя граница и список оснований для неё.
+    """
     n, k, w, l = (t[x] for x in "nkwl")
     if t["ref"]:
         h, cap = wheel(db, t["ref"])
@@ -390,12 +518,29 @@ def lower(db, t, cap=None):
 
 @journal.atomic
 def refresh(db, sid, q, method="По родителям", elapsed=0, stats=None):
-    """Перечитать текущую Q. Из вызывающего кода берём только ID, не его оценки."""
+    """Заново вычисляет итог Q по актуальному состоянию реестра. Из входной строки берёт только номер.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param q Запись общей задачи Q.
+    @param method Метод получения результата.
+    @param elapsed Затраченное время в секундах.
+    @param stats Показатели вычислительного пакета.
+    """
     q.update(task(db, q["id"]))
     _refresh_checked(db, sid, q, method, elapsed, stats)
 
 
 def _refresh_checked(db, sid, q, method, elapsed, stats):
+    """Объединяет результаты для допустимых оснований с учётом незавершённых ветвей R.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param q Запись общей задачи Q.
+    @param method Метод получения результата.
+    @param elapsed Затраченное время в секундах.
+    @param stats Показатели вычислительного пакета.
+    """
     if q["kind"] != "Q":
         raise ValueError("Ожидалась сводная задача цилиндра")
     domain(db, q)
@@ -449,7 +594,18 @@ def _refresh_checked(db, sid, q, method, elapsed, stats):
 
 @journal.atomic
 def publish(db, sid, t, results, method, elapsed, stats, done=False, implicit=False):
-    """Проверка внешнего вызова. Содержимого словаря и флага done недостаточно."""
+    """Проверяет графы и основания завершения перебора перед публикацией пакета.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param t Строка задачи из реестра.
+    @param results Найденные представители с проверенными метриками.
+    @param method Метод получения результата.
+    @param elapsed Затраченное время в секундах.
+    @param stats Показатели вычислительного пакета.
+    @param done Признак окончания перебора.
+    @param implicit Признак задания каталога через перестановки.
+    """
     from .solver import verified
 
     actual = task(db, t["id"])
@@ -481,7 +637,18 @@ def publish(db, sid, t, results, method, elapsed, stats, done=False, implicit=Fa
 
 
 def _publish_checked(db, sid, t, results, method, elapsed, stats, done, implicit):
-    """Координатор проверил квитанцию и полный набор полей из solver.verified."""
+    """Применяет проверенный пакет в транзакции координатора.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param t Строка задачи из реестра.
+    @param results Найденные представители с проверенными метриками.
+    @param method Метод получения результата.
+    @param elapsed Затраченное время в секундах.
+    @param stats Показатели вычислительного пакета.
+    @param done Признак окончания перебора.
+    @param implicit Признак задания каталога через перестановки.
+    """
     domain(db, t)
     if t["kind"] == "Q":
         raise ValueError("У Q допускается только агрегация проверенных R")
@@ -603,6 +770,14 @@ def _publish_checked(db, sid, t, results, method, elapsed, stats, done, implicit
 
 
 def list_tasks(db, filters=None, limit=50, offset=0):
+    """Выбирает страницу задач из одного проверенного снимка.
+
+    @param db Соединение SQLite с реестром.
+    @param filters Ограничения на поля задачи.
+    @param limit Максимальное число возвращаемых строк.
+    @param offset Число строк, пропускаемых с начала выборки.
+    @return Число найденных задач и строки запрошенной страницы.
+    """
     validate_read(db)
     filters = filters or {}
     where = []
@@ -635,6 +810,11 @@ def list_tasks(db, filters=None, limit=50, offset=0):
 
 
 def decode(db, row):
+    """Восстанавливает представителя из записей колеса и добавленных рёбер.
+
+    @param db Соединение SQLite с реестром.
+    @param row Строка сохранённого графа.
+    """
     t = task(db, row["task"])
     n, k, w, l = (t[x] for x in "nkwl")
     hb = one(db, "SELECT h FROM wheels WHERE id=?", row["wheel"])["h"]
@@ -663,6 +843,14 @@ def decode(db, row):
 
 
 def graph(db, id, index=0, *, class_key=None):
+    """Находит представителя по номеру в явном или неявном каталоге.
+
+    @param db Соединение SQLite с реестром.
+    @param id Идентификатор задачи в реестре.
+    @param index Номер класса с нуля.
+    @param class_key Ожидаемый ключ класса для сверки после обновления каталога.
+    @return Параметры, рёбра, диаметр и идентификаторы класса.
+    """
     validate_read(db)
     if type(index) is not int and not (isinstance(index, str) and index.isascii() and index.isdigit()):
         raise ValueError("Номер класса должен быть целым")
@@ -729,6 +917,10 @@ def graph(db, id, index=0, *, class_key=None):
 
 
 def totals(db):
+    """Сводит показатели реестра по задачам, графам и состоянию каталогов.
+
+    @param db Соединение SQLite с реестром.
+    """
     validate_read(db)
     t = one(
         db,
@@ -744,6 +936,11 @@ def totals(db):
 
 
 def delta(db, sid):
+    """Сравнивает текущее состояние задач с началом сессии.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    """
     t = one(
         db,
         """SELECT count(*) processed,coalesce(sum(t.proved>c.proved),0) proved,

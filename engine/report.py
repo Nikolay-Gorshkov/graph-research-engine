@@ -13,10 +13,12 @@ from .archive import delta, js, one, totals
 
 
 def now():
+    """Возвращает местное время с часовым поясом и точностью до микросекунд."""
     return datetime.now().astimezone().isoformat(timespec="microseconds")
 
 
 def host():
+    """Собирает сведения о среде и контрольную сумму загруженного расширения."""
     import hashlib
     from pathlib import Path
 
@@ -35,6 +37,11 @@ def host():
 
 
 def atomic(path, data):
+    """Записывает байты во временный файл и заменяет целевой файл после синхронизации.
+
+    @param path Путь к файлу.
+    @param data Байты сохраняемой записи.
+    """
     temp = path.with_suffix(path.suffix + ".tmp")
     with temp.open("wb") as f:
         f.write(data)
@@ -44,6 +51,12 @@ def atomic(path, data):
 
 
 def summary(db, root, sid):
+    """Формирует сводку сессии по изменениям, улучшениям и оставшимся задачам.
+
+    @param db Соединение SQLite с реестром.
+    @param root Каталог реестра и отчётов.
+    @param sid Номер вычислительной сессии.
+    """
     s = one(db, "SELECT * FROM sessions WHERE id=?", sid)
     for k in ("host", "config", "baseline", "resources"):
         s[k] = json.loads(s[k])

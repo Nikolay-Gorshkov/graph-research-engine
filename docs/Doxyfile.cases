@@ -1,0 +1,13 @@
+# Архив содержит исходные программы контрольных расчётов без правок.
+@INCLUDE               = Doxyfile
+PROJECT_NAME           = "GRE. Специальные случаи"
+PROJECT_BRIEF          = "Программы проверки исходных реестров"
+OUTPUT_DIRECTORY       = build-doxygen/cases
+INPUT                  = docs/cases.dox build-doxygen/cases/src
+EXAMPLE_PATH           = build-doxygen/cases/src/validation
+STRIP_FROM_PATH        = build-doxygen/cases/src
+EXCLUDE_PATTERNS       =
+EXTRACT_ALL            = YES
+# Архив индексируется как есть, без требования комментариев к параметрам.
+WARN_NO_PARAMDOC       = NO
+PREDEFINED             =

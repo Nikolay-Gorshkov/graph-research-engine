@@ -9,6 +9,10 @@ from engine import analysis, archive, export
 
 @pytest.fixture
 def snapshot(tmp_path):
+    """Создаёт снимок P, Q и R с большим счётчиком классов и незавершённой задачей.
+
+    @param tmp_path Временный каталог теста.
+    """
     source = tmp_path / "снимок.parquet"
     # Синтетические строки для проверки сериализации, вне публичного чтения снимка.
     with archive.writer(tmp_path) as db, archive.journal.transaction(db):
@@ -44,6 +48,11 @@ def snapshot(tmp_path):
 
 
 def test_export_map(snapshot, tmp_path):
+    """Проверяет группировку, исключение ветвей R и точность десятичных счётчиков.
+
+    @param snapshot Снимок базы в формате Parquet.
+    @param tmp_path Временный каталог теста.
+    """
     target = tmp_path / "subdir" / "map.json"
     assert analysis.export_map(snapshot, target) == target
     parsed = json.loads(target.read_text(encoding="utf-8"))
@@ -56,6 +65,11 @@ def test_export_map(snapshot, tmp_path):
 
 
 def test_protect_source(snapshot, tmp_path):
+    """Исключает перезапись исходного файла, в том числе по жёсткой ссылке.
+
+    @param snapshot Снимок базы в формате Parquet.
+    @param tmp_path Временный каталог теста.
+    """
     before = snapshot.read_bytes()
     alias = tmp_path / "alias.json"
     alias.hardlink_to(snapshot)
@@ -66,6 +80,10 @@ def test_protect_source(snapshot, tmp_path):
 
 
 def test_empty(tmp_path):
+    """Проверяет пустой список слоёв для реестра без задач.
+
+    @param tmp_path Временный каталог теста.
+    """
     file = tmp_path / "empty.parquet"
     with archive.writer(tmp_path) as db:
         file.write_bytes(export.table(db, "parquet"))
@@ -74,6 +92,11 @@ def test_empty(tmp_path):
 
 
 def test_duplicate_point(snapshot, tmp_path):
+    """Проверяет сохранность прежнего результата при повторе координат.
+
+    @param snapshot Снимок базы в формате Parquet.
+    @param tmp_path Временный каталог теста.
+    """
     import pyarrow as pa
     import pyarrow.parquet as pq
 

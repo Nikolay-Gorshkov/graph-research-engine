@@ -6,6 +6,13 @@ from math import comb
 
 
 def validate(n, k, w=1, l=0):
+    """Проверяет диапазоны параметров, чётность сумм степеней и ёмкость слоёв.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    """
     if any(type(x) is not int for x in (n, k, w, l)):
         raise ValueError("Нужны целые параметры")
     if n < 4 or not 3 <= k < n or n * (k - 2) % 2:
@@ -17,6 +24,11 @@ def validate(n, k, w=1, l=0):
 
 
 def _edges(raw, size):
+    """Нормализует неориентированные рёбра и отвергает повторы, петли и неверные номера.
+
+    @param raw Исходные пары номеров вершин.
+    @param size Число вершин графа.
+    """
     result = set()
     for a, b in raw:
         if type(a) is not int or type(b) is not int or a == b or min(a, b) < 0 or max(a, b) >= size:
@@ -29,6 +41,19 @@ def _edges(raw, size):
 
 
 def rebuild(n, k, w, l, chords, external=(), full=None):
+    """Копирует одно размеченное колесо во все слои и проверяет квоты по типам рёбер.
+
+    Номер вершины i в слое a равен a * n + i. Внутренние рёбра строятся из одного списка хорд.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param chords Хорды одной копии колеса.
+    @param external Межслойные рёбра в сквозной нумерации.
+    @param full Полное множество рёбер для сверки с восстановленным графом.
+    @return Списки смежности восстановленного графа в виде множеств.
+    """
     validate(n, k, w, l)
     h = _edges(chords, n)
     e = _edges(external, n * w)
@@ -50,7 +75,11 @@ def rebuild(n, k, w, l, chords, external=(), full=None):
 
 
 def metrics(adj, advanced=False):
-    """Метрики связного графа со средней длиной пути по различным парам."""
+    """Вычисляет расстояния между различными вершинами и проверяет связность.
+
+    @param adj Списки смежности графа.
+    @param advanced Вычислить дополнительные показатели расстояний и симметрии.
+    """
     size = len(adj)
     if size < 2:
         raise ValueError("Для среднего расстояния нужны хотя бы две вершины")
@@ -137,6 +166,18 @@ def metrics(adj, advanced=False):
 
 
 def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=False):
+    """Восстанавливает граф, пересчитывает диаметр и распределение длин хорд.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param chords Хорды одной копии колеса.
+    @param external Межслойные рёбра в сквозной нумерации.
+    @param expected Ожидаемый диаметр, если он известен.
+    @param full Полное множество рёбер для сверки с восстановленным графом.
+    @param advanced Вычислить дополнительные показатели расстояний и симметрии.
+    """
     adj = rebuild(n, k, w, l, chords, external, full)
     out = metrics(adj, advanced)
     if expected is not None and out["diameter"] != expected:
@@ -146,6 +187,11 @@ def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=Fa
 
 
 def verify_record(record, advanced=False):
+    """Проверяет граф из словаря по параметрам, рёбрам и записанному диаметру.
+
+    @param record Данные одного представителя.
+    @param advanced Вычислить дополнительные показатели расстояний и симметрии.
+    """
     return check(
         *(record[x] for x in ("n", "k", "w", "l", "chords", "external")),
         expected=record.get("diameter"),

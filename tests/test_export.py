@@ -14,7 +14,9 @@ from engine import archive, export
 from engine.codec import all_edges, pairs, ring
 from engine.verify import check
 
+## Запись колеса с треугольниками.
 WHEEL = dict(n=6, k=3, w=1, l=0, diameter=2, chords=((0, 2), (1, 4), (3, 5)), external=())
+## Запись двухслойного графа с большим номером класса.
 CYLINDER = dict(
     WHEEL,
     w=2,
@@ -24,12 +26,18 @@ CYLINDER = dict(
     index="197000000000000000003",
     count="197000000000000000004",
 )
+## Проверяемые форматы экспорта одного представителя.
 FORMATS = ["json", "graph6", "sparse6"]
 
 
 @pytest.mark.parametrize("fmt", FORMATS)
 @pytest.mark.parametrize("record", [WHEEL, CYLINDER])
 def test_export_read(record, fmt):
+    """Восстанавливает граф из каждого поддерживаемого формата.
+
+    @param record Данные одного представителя.
+    @param fmt Формат обмена данными.
+    """
     data = export.encode(record, fmt)
     result = export.read(data, fmt)
     for key, value in record.items():
@@ -47,6 +55,10 @@ def test_export_read(record, fmt):
 
 @pytest.mark.parametrize("fmt", FORMATS)
 def test_large_header_and_distributions(fmt):
+    """Проверяет расширенный заголовок и распределения расстояний.
+
+    @param fmt Формат обмена данными.
+    """
     n = 64
     chords = tuple((i, i + 32) for i in range(32))
     stats = check(n, 3, 1, 0, chords)
@@ -58,6 +70,10 @@ def test_large_header_and_distributions(fmt):
 
 @pytest.mark.parametrize("fmt", FORMATS)
 def test_checksum_version_and_diameter(fmt):
+    """Выявляет ошибку контрольной суммы, версии или диаметра.
+
+    @param fmt Формат обмена данными.
+    """
     data = export.encode(CYLINDER, fmt)
     with pytest.raises(ValueError):
         export.read(data.replace(b"GRE/1", b"GRE/7"), fmt)
@@ -70,7 +86,14 @@ def test_checksum_version_and_diameter(fmt):
 
 
 def _signed(meta, payload=b""):
+    """Обновляет контрольную сумму специально изменённого входа.
+
+    @param meta Метаданные графа.
+    @param payload Двоичная часть записи.
+    """
+
     def dump(x):
+        """Сериализует метаданные в порядке вычисления контрольной суммы."""
         return json.dumps(x, sort_keys=True, separators=(",", ":")).encode()
 
     meta.pop("sha256", None)
@@ -80,6 +103,10 @@ def _signed(meta, payload=b""):
 
 @pytest.mark.parametrize("fmt", ["graph6", "sparse6"])
 def test_forged_second_wheel(fmt):
+    """Обнаруживает подмену второй копии при согласованной контрольной сумме.
+
+    @param fmt Формат обмена данными.
+    """
     # Другое колесо во второй копии сохраняет N, K, W, L и число рёбер.
     first, raw = export.encode(CYLINDER, fmt).splitlines()
     graph = nx.from_graph6_bytes(first) if fmt == "graph6" else nx.from_sparse6_bytes(first)
@@ -92,6 +119,7 @@ def test_forged_second_wheel(fmt):
 
 
 def test_forged_json():
+    """Проверяет содержательную сверку изменённых полей JSON."""
     data = json.loads(export.encode(CYLINDER, "json"))
     data["stats"]["diametral"] = 1
     with pytest.raises(ValueError, match="Статистика"):
@@ -107,6 +135,10 @@ def test_forged_json():
 
 
 def test_export_table_and_analysis(tmp_path):
+    """Сопоставляет сводку DuckDB со строками экспортированной таблицы.
+
+    @param tmp_path Временный каталог теста.
+    """
     path = tmp_path / "серия.parquet"
     # Синтетическая таблица для проверки точности счётчиков.
     with archive.writer(tmp_path) as db, archive.journal.transaction(db):
@@ -142,6 +174,10 @@ def test_export_table_and_analysis(tmp_path):
 
 
 def test_catalogue_record(tmp_path):
+    """Проверяет идентификаторы и позицию представителя в каталоге.
+
+    @param tmp_path Временный каталог теста.
+    """
     with archive.writer(tmp_path) as db:
         h = tuple(sorted(set(combinations(range(6), 2)) - set(ring(6))))
         t = archive.ensure(db, None, 6, 5)

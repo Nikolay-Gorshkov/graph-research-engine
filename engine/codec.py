@@ -9,19 +9,38 @@ import zstandard as zstd
 
 
 def pairs(edges):
+    """Ставит меньший конец каждого ребра первым и сортирует пары.
+
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     return tuple(sorted((min(a, b), max(a, b)) for a, b in edges))
 
 
 def ring(n):
+    """Возвращает рёбра цикла в порядке возрастания пар.
+
+    @param n Число вершин в колесе.
+    """
     return pairs((i, (i + 1) % n) for i in range(n))
 
 
 def all_edges(n, w, chords, external=()):
+    """Копирует цикл и хорды в каждом слое, затем добавляет межслойные рёбра.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    @param chords Хорды одной копии колеса.
+    @param external Межслойные рёбра в сквозной нумерации.
+    """
     inner = ring(n) + tuple(chords)
     return tuple((a + t * n, b + t * n) for t in range(w) for a, b in inner) + tuple(external)
 
 
 def perm_rank(p):
+    """Вычисляет лексикографический номер перестановки с нуля.
+
+    @param p Перестановка чисел от нуля до N − 1.
+    """
     remaining = list(range(len(p)))
     code = 0
     for v in p:
@@ -32,6 +51,11 @@ def perm_rank(p):
 
 
 def perm_at(n, code):
+    """Восстанавливает перестановку по факториальной записи её номера.
+
+    @param n Число вершин в колесе.
+    @param code Лексикографический номер перестановки.
+    """
     digits = []
     for base in range(1, n + 1):
         code, d = divmod(code, base)
@@ -44,6 +68,12 @@ def perm_at(n, code):
 
 @lru_cache(maxsize=512)
 def implicit_count(n):
+    """Считает орбиты перестановок по обращению с учётом всех инволюций.
+
+    Обмен двух слоёв заменяет перестановку обратной. Инволюции дают одноэлементные орбиты.
+
+    @param n Число вершин в колесе.
+    """
     # S2 отождествляет π и обратную. Итерируем, чтобы не зависеть от стека.
     a, b = 1, 1
     for i in range(2, n + 1):
@@ -52,7 +82,11 @@ def implicit_count(n):
 
 
 def implicit_at(n, index):
-    """Точное восстановление канонического паросочетания класса по номеру."""
+    """Восстанавливает каноническое паросочетание по номеру класса без перебора предыдущих классов.
+
+    @param n Число вершин в колесе.
+    @param index Номер класса с нуля.
+    """
     if type(index) is not int or type(n) is not int or n < 1:
         raise ValueError("Размер и номер класса должны быть целыми")
     if not 0 <= index < implicit_count(n):
@@ -88,6 +122,11 @@ def implicit_at(n, index):
 
 
 def implicit_rank(n, external):
+    """Определяет номер класса паросочетания с точностью до обмена слоями.
+
+    @param n Число вершин в колесе.
+    @param external Межслойные рёбра в сквозной нумерации.
+    """
     from .verify import _edges
 
     if type(n) is not int or n < 1:
@@ -124,11 +163,23 @@ def implicit_rank(n, external):
 
 
 def sizes(n, k, w, l):
+    """Возвращает число разрешённых пар и число рёбер, которые требуется выбрать.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    """
     return (n * (n - 3) // 2, n * (k - 2) // 2) if w == 1 else (n * n * w * (w - 1) // 2, n * w * l // 2)
 
 
 @lru_cache(maxsize=16)
 def offsets(n, w):
+    """Считает начальные позиции групп рёбер с общим меньшим концом.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    """
     out = [0]
     for i in range(n * w):
         size = max(0, n - i - 2 - (i == 0)) if w == 1 else n * (w - 1 - i // n)
@@ -137,6 +188,12 @@ def offsets(n, w):
 
 
 def indices(n, w, edges):
+    """Преобразует пары вершин в номера среди разрешённых рёбер.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     off = offsets(n, w)
     for a, b in edges:
         j = a + 2 if w == 1 else n * (1 + a // n)
@@ -146,6 +203,12 @@ def indices(n, w, edges):
 
 
 def from_indices(n, w, ids):
+    """Восстанавливает пары по номерам двоичным поиском по смещениям.
+
+    @param n Число вершин в колесе.
+    @param w Число одинаковых слоёв.
+    @param ids Возрастающие номера допустимых пар.
+    """
     from bisect import bisect_right
 
     off = offsets(n, w)
@@ -158,10 +221,20 @@ def from_indices(n, w, ids):
 
 
 def colex(ids):
+    """Вычисляет номер сочетания в колексикографическом порядке.
+
+    @param ids Возрастающие номера допустимых пар.
+    """
     return sum(math.comb(x, i) for i, x in enumerate(ids, 1))
 
 
 def uncolex(t, r, value):
+    """Восстанавливает возрастающую последовательность индексов из номера сочетания.
+
+    @param t Размер множества разрешённых пар.
+    @param r Число выбранных пар.
+    @param value Номер сочетания с нуля.
+    """
     ids = []
     for i in range(r, 0, -1):
         lo, hi = i - 1, t
@@ -180,11 +253,24 @@ def uncolex(t, r, value):
 
 
 def _raw(v):
+    """Записывает неотрицательное целое минимальным числом байтов от старшего к младшему.
+
+    @param v Кодируемое целое.
+    """
     return v.to_bytes((v.bit_length() + 7) // 8, "big")
 
 
 def pack(n, k, w, l, edges, *, compress=True):
-    """Формат GRE1 с неявным порядком допустимых пар. Параметры в реестре."""
+    """Кодирует хорды или межслойные рёбра в формате GRE1.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param compress Разрешить сжатие полезной нагрузки.
+    @return Байты записи с признаком представления и дополнения.
+    """
     t, f = sizes(n, k, w, l)
     if f < 0 or t < f or len(edges) != f:
         raise ValueError("Число рёбер не соответствует параметрам")
@@ -248,6 +334,15 @@ def pack(n, k, w, l, edges, *, compress=True):
 
 
 def _unpack(n, k, w, l, buf, *, legacy=False):
+    """Читает заголовок GRE1 и проверяет восстановленное множество рёбер.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param buf Двоичная запись множества рёбер.
+    @param legacy Разрешить чтение прежней версии при переносе данных.
+    """
     if len(buf) < 3 or buf[:2] != b"G1":
         raise ValueError("Неизвестный формат")
     t, f = sizes(n, k, w, l)
@@ -306,6 +401,16 @@ def _unpack(n, k, w, l, buf, *, legacy=False):
 
 
 def unpack(n, k, w, l, buf, *, legacy=False):
+    """Декодирует запись GRE1, сообщая о нарушениях формата через ValueError.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param buf Двоичная запись множества рёбер.
+    @param legacy Разрешить чтение прежней версии при переносе данных.
+    @return Упорядоченные пары концов добавленных рёбер.
+    """
     try:
         return _unpack(n, k, w, l, buf, legacy=legacy)
     except (zstd.ZstdError, IndexError, OverflowError, TypeError) as error:
@@ -313,16 +418,41 @@ def unpack(n, k, w, l, buf, *, legacy=False):
 
 
 def fingerprint(n, k, w, l, edges, wire=None):
-    """Индекс для поиска кандидатов. Вход уже упакован или строго декодирован."""
+    """Вычисляет 16-байтовый индекс записи. При совпадении ключей требуется сравнение рёбер.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param wire Готовая запись GRE1, если она уже вычислена.
+    """
     raw = wire if wire is not None and not wire[2] & 64 else pack(n, k, w, l, edges, compress=False)
     return hashlib.sha256(raw).digest()[:16]
 
 
 def digest(n, k, w, l, h, e):
+    """Связывает параметры задачи с обоими двоичными представлениями рёбер контрольной суммой.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param h Двоичная запись хорд.
+    @param e Двоичная запись внешних рёбер или пустая строка байтов.
+    """
     return hashlib.sha256(struct.pack(">IIIIQ", n, k, w, l, len(h)) + h + e).digest()
 
 
 def virtual_at(n, l, index):
+    """Строит представителя двухслойного каталога для паросочетания или его дополнения.
+
+    Для L = N − 1 номера задаются по пропущенным рёбрам полного двудольного графа.
+
+    @param n Число вершин в колесе.
+    @param l Внешняя степень вершины в цилиндре.
+    @param index Номер класса с нуля.
+    """
     if type(l) is not int:
         raise ValueError("Нужна целая внешняя степень")
     omitted = implicit_at(n, index)
@@ -336,6 +466,12 @@ def virtual_at(n, l, index):
 
 
 def virtual_rank(n, l, external):
+    """Находит номер класса в неявном каталоге при L = 1 или L = N − 1.
+
+    @param n Число вершин в колесе.
+    @param l Внешняя степень вершины в цилиндре.
+    @param external Межслойные рёбра в сквозной нумерации.
+    """
     from .verify import _edges
 
     if type(n) is not int or n < 1 or type(l) is not int:

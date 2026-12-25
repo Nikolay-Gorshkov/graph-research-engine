@@ -1,4 +1,4 @@
-"""Repeat a bounded set of exact two-stage tests using the book's pseudocode."""
+"""Сравнение поиска с полным перебором на 22 малых задачах."""
 
 import os
 import subprocess
@@ -10,6 +10,7 @@ from verify import I, O, R, key, rows
 
 
 def main():
+    """Сопоставляет результаты поиска с прямым перебором рёбер для 22 малых задач."""
     if not __debug__:
         raise SystemExit("Запустите без -O")
     allrows = rows(I / "atlas.csv")

@@ -1,4 +1,4 @@
-"""Fetch one graph from a verified catalogue without opening the registry for writing."""
+"""Извлечение представителя из проверенного каталога без записи в реестр."""
 
 import hashlib
 import json
@@ -9,10 +9,22 @@ from pathlib import Path
 
 
 def hashfile(p):
+    """Возвращает контрольную сумму файла в шестнадцатеричном виде.
+
+    @param p Путь к проверяемому файлу.
+    """
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def select(catalog, storage, key, par, idx):
+    """Читает класс из неизменяемого снимка и сверяет параметры, номер и диаметр.
+
+    @param catalog Записи проверенных каталогов.
+    @param storage Корень хранилища исходных расчётов.
+    @param key Тип каталога P или Q.
+    @param par Параметры запрошенной задачи.
+    @param idx Номер представителя с нуля.
+    """
     from engine.archive import graph
 
     row = catalog.get((key, par))
@@ -37,6 +49,7 @@ def select(catalog, storage, key, par, idx):
 
 
 def main():
+    """Выгружает выбранный граф или проверяет крайние и средние позиции каждого полного каталога."""
     if not __debug__:
         raise SystemExit("Запустите без -O")
     if len(sys.argv) < 4:

@@ -15,6 +15,11 @@ from engine import archive, audit
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
 @pytest.mark.skipif(sys.platform == "win32", reason="Сигналы POSIX")
 def test_cli_interrupt_waits_for_commit(tmp_path, sig):
+    """Проверяет сохранение последнего пакета при получении сигнала остановки.
+
+    @param tmp_path Временный каталог теста.
+    @param sig Сигнал остановки процесса.
+    """
     opts = (
         "run --stage wheel --n 10 --k 4 --w 1 --l 0 --engine exact --strategy catalog "
         "--mode target --seconds 20 --threads 1 --batch 1 --nodes 1 --cpu 50 --refresh 6"

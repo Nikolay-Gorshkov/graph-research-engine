@@ -7,15 +7,22 @@ from engine.control import Controller
 
 
 def test_snapshot_during_commit(tmp_path, monkeypatch):
+    """Сверяет сводку и строки при записи в соседнем соединении.
+
+    @param tmp_path Временный каталог теста.
+    @param monkeypatch Временная замена проверяемых функций и параметров.
+    """
     control = Controller(tmp_path)
     totals, original = archive.totals, audit.audit
     checked = []
 
     def count(db, *args, **kwargs):
+        """Учитывает число полных проверок снимка."""
         checked.append(db)
         return original(db, *args, **kwargs)
 
     def revise(db):
+        """Меняет содержимое базы из соединения записи между двумя запросами читателя."""
         result = totals(db)
         with writer:
             if result["tasks"] == 0:

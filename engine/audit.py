@@ -12,17 +12,29 @@ from .archive import js
 from .codec import implicit_count, virtual_at, virtual_rank
 
 # Лимит дополнительных данных одного аудита. Метрики храним как одну строку JSON.
+## Бюджет памяти для повторно используемых метрик в байтах.
 _METRIC_BYTES = 2 * 1024 * 1024
+## Оценка накладных расходов на одну запись словаря.
 _METRIC_SLOT = max(128, sys.getsizeof({0: None}) - sys.getsizeof({}))
 
 
 def _require(ok, message):
+    """Останавливает проверку при нарушении инварианта реестра.
+
+    @param ok Проверяемое условие.
+    @param message Сообщение при нарушении условия.
+    """
     if not ok:
         raise ValueError(message)
 
 
 def audit(db, tid=None, *, replay=False):
-    """Проверка одной транзакции. Не записывает статусы и не исправляет исходные данные."""
+    """Сверяет записи, зависимости и доказательства в одном снимке без исправления данных.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    @param replay Повторить ограниченные точные переборы с исходной позиции.
+    """
     try:
         return _audit(db, tid, replay)
     except (TypeError, KeyError, IndexError, OverflowError, RecursionError) as exc:
@@ -30,6 +42,12 @@ def audit(db, tid=None, *, replay=False):
 
 
 def _audit(db, tid, replay):
+    """Обходит зависимости задач и переиспользует показатели колёс в пределах одного запуска.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    @param replay Повторить ограниченные точные переборы с исходной позиции.
+    """
     _require(
         [r[0] for r in db.execute("PRAGMA integrity_check")] == ["ok"]
         and not db.execute("PRAGMA foreign_key_check").fetchone(),
@@ -42,6 +60,7 @@ def _audit(db, tid, replay):
     remaining = _METRIC_BYTES - sys.getsizeof(metrics)
 
     def wheel(wid):
+        """Декодирует основание и ограничивает объём сохранённых метрик."""
         nonlocal remaining
         if wid not in wheels:
             par = store.one(db, "SELECT n,k FROM wheels WHERE id=?", wid)
@@ -61,6 +80,7 @@ def _audit(db, tid, replay):
         return wheels[wid]
 
     def visit(ident):
+        """Проверяет задачу и её зависимости с обнаружением циклических ссылок."""
         if ident in checked:
             return checked[ident]
         _require(ident not in active, "Цикл зависимостей доказательства")
@@ -206,6 +226,11 @@ def _audit(db, tid, replay):
 
 
 def backup(root, dest):
+    """Копирует согласованный снимок SQLite и проверяет полученный реестр.
+
+    @param root Каталог реестра и отчётов.
+    @param dest Каталог назначения.
+    """
     dest = Path(dest).resolve()
     dest.mkdir(parents=True, exist_ok=True)
     file = dest / "registry.sqlite"
@@ -223,6 +248,11 @@ def backup(root, dest):
 
 
 def ingest(root, record):
+    """Независимо проверяет представителя перед импортом в реестр.
+
+    @param root Каталог реестра и отчётов.
+    @param record Проверенный при чтении граф с параметрами и рёбрами.
+    """
     # Статусы импортированного файла не принимаются даже при совпадении версии.
     n, k, w, l = (record[x] for x in "nkwl")
     verify.verify_record(record)

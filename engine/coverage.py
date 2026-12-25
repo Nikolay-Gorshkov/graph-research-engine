@@ -6,18 +6,32 @@ from .codec import pairs, ring
 
 
 def _check(ok, message):
+    """Прерывает проверку при расхождении с основанием полноты.
+
+    @param ok Проверяемое условие.
+    @param message Сообщение при нарушении условия.
+    """
     if not ok:
         raise ValueError(message)
 
 
 def optimal(db, t):
+    """Перечисляет наборы рёбер для записей с текущим лучшим диаметром.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     for obj in db.execute("SELECT * FROM graphs WHERE task=? AND d=?", (t["id"], t["ub"])):
         x = store.decode(db, obj)
         yield x["chords"] if t["w"] == 1 else x["external"]
 
 
 def _manual(db, t):
-    """Проверка старого внутреннего API done без журнала. Те же доверенные правила DFS."""
+    """Повторяет ограниченный обход для записей без журнала тем же ядром точного поиска.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     from . import _native
 
     n, k, w, l = (t[x] for x in "nkwl")
@@ -38,6 +52,13 @@ def _manual(db, t):
 
 
 def _transport(db, t, c, visit):
+    """Сопоставляет полный каталог изоморфного основания со всеми перенесёнными классами.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param c Проверяемый шаг обоснования.
+    @param visit Функция проверки зависимой задачи по её номеру.
+    """
     from .solver import canonical
 
     n = t["n"]
@@ -59,6 +80,7 @@ def _transport(db, t, c, visit):
     _check(pairs((phi[i], phi[j]) for i, j in ring(n) + a) == pairs(ring(n) + b), "Колёса не изоморфны")
 
     def at(i):
+        """Перенумеровывает вершину по изоморфизму своего слоя."""
         return i // n * n + phi[i % n]
 
     expected = {canonical(n, t["w"], b, [(at(i), at(j)) for i, j in e])[1] for e in optimal(db, origin)}
@@ -66,6 +88,16 @@ def _transport(db, t, c, visit):
 
 
 def validate(db, t, c, visit, *, replay=False):
+    """Проверяет, что заявленный способ перечисления охватывает весь оптимальный каталог.
+
+    Установленный минимум и полнота каталога проверяются раздельно.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param c Проверяемый шаг обоснования.
+    @param visit Функция проверки зависимой задачи по её номеру.
+    @param replay Повторить ограниченные точные переборы с исходной позиции.
+    """
     n, k, w, l = (t[x] for x in "nkwl")
     name = c["id"]
     fields = {"task", "lb", "v", "nodes", "id"}

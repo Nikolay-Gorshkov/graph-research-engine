@@ -3,7 +3,6 @@
 import argparse
 import json
 import signal
-import sys
 import time
 from contextlib import closing
 from pathlib import Path
@@ -13,10 +12,15 @@ from .control import Controller
 
 
 def output(data):
+    """Выводит результат команды в JSON и сразу освобождает буфер вывода.
+
+    @param data Объект для вывода в стандартный поток.
+    """
     print(json.dumps(data, ensure_ascii=False, indent=2), flush=True)
 
 
 def parse():
+    """Разбирает подкоманду и её параметры. Общий каталог задаётся перед именем команды."""
     cli = argparse.ArgumentParser(prog="gre", description="Минимизация диаметра колёс и цилиндров")
     cli.add_argument(
         "--root",
@@ -102,10 +106,15 @@ def parse():
 
 
 def run(args):
+    """Запускает сессию и дожидается сохранения текущего пакета при прерывании.
+
+    @param args Разобранные аргументы командной строки.
+    """
     control = Controller(args.root)
     interrupted = False
 
     def request_stop(*_):
+        """Передаёт запрос на остановку основному циклу ожидания."""
         # На CPython 3.12 исключение внутри join может скрыть ещё работающий поток.
         nonlocal interrupted
         interrupted = True
@@ -153,6 +162,7 @@ def run(args):
 
 
 def main():
+    """Выполняет команду и закрывает соединение с реестром после чтения."""
     a = parse()
     cmd = a.command
     if cmd in ("run", "resume"):
@@ -252,5 +262,4 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        print(f"Ошибка запуска · {error}", file=sys.stderr)
-        sys.exit(1)
+        raise SystemExit(f"Ошибка запуска. {error}") from None

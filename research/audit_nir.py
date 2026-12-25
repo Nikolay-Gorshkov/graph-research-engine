@@ -14,33 +14,56 @@ from pathlib import Path
 
 if not __debug__:
     raise SystemExit("Запустите без -O")
+## Каталог выгрузок и протоколов проверки.
 root = Path(__file__).resolve().parent
 
 
 def read(path):
+    """Читает строки CSV из каталога эксперимента, учитывая возможную метку UTF-8.
+
+    @param path Путь к файлу.
+    """
     with (root / path).open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
 
 
 def obj(path):
+    """Загружает JSON по пути относительно каталога эксперимента.
+
+    @param path Путь к файлу.
+    """
     return json.loads((root / path).read_text(encoding="utf-8"))
 
 
 def key(r):
+    """Извлекает кортеж целочисленных параметров N, K, W, L.
+
+    @param r Строка таблицы параметров.
+    """
     return tuple(int(r[x]) for x in "nkwl")
 
 
 def task(r):
+    """Возвращает обозначение части реестра и номер задачи внутри неё.
+
+    @param r Строка таблицы параметров.
+    """
     return r["shard"], r["task"]
 
 
 def index(rows, f):
+    """Индексирует строки с проверкой уникальности ключей.
+
+    @param rows Строки входной таблицы.
+    @param f Функция извлечения уникального ключа.
+    """
     d = {f(r): r for r in rows}
     assert len(d) == len(rows)
     return d
 
 
 def registry():
+    """Сопоставляет строки основной серии с выгрузкой run-492 и проверяет итоговые счётчики."""
     a, q, r = [read("inputs/" + f + ".csv") for f in ("atlas", "Q", "R")]
     init = index(read("run-492/summary.csv"), task)
     local = index(read("run-492/parents.csv"), task)
@@ -162,15 +185,30 @@ def registry():
 
 
 def E(a, b):
+    """Упорядочивает концы неориентированного ребра.
+
+    @param a Первый конец ребра.
+    @param b Второй конец ребра.
+    """
     assert a != b
     return tuple(sorted((a, b)))
 
 
 def pairs(n):
+    """Строит множество всех неупорядоченных пар разных вершин.
+
+    @param n Число вершин в колесе.
+    """
     return set(combinations(range(n), 2))
 
 
 def graph(n, edges, deg=None):
+    """Строит списки смежности и при заданной степени проверяет регулярность.
+
+    @param n Число вершин в колесе.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param deg Требуемая степень вершины.
+    """
     adj = [set() for _ in range(n)]
     for x, y in edges:
         assert 0 <= x < n and 0 <= y < n and x != y and y not in adj[x]
@@ -182,6 +220,11 @@ def graph(n, edges, deg=None):
 
 
 def levels(adj, start):
+    """Вычисляет расстояния от начальной вершины поиском в ширину.
+
+    @param adj Списки смежности графа.
+    @param start Номер исходной вершины.
+    """
     d = {start: 0}
     q = deque([start])
     while q:
@@ -195,19 +238,38 @@ def levels(adj, start):
 
 
 def hist(adj):
+    """Считает неупорядоченные пары по длине кратчайшего пути.
+
+    @param adj Списки смежности графа.
+    """
     return Counter(j for x in range(len(adj)) for y, j in levels(adj, x).items() if y > x)
 
 
 def cycle(n):
+    """Строит множество рёбер выделенного цикла.
+
+    @param n Число вершин в колесе.
+    """
     return {E(i, (i + 1) % n) for i in range(n)}
 
 
 def joined(n, edges, p):
+    """Соединяет две точные копии основания паросочетанием, заданным перестановкой.
+
+    @param n Число вершин в колесе.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    @param p Номера партнёров в другой копии.
+    """
     assert sorted(p) == list(range(n))
     return edges | {(n + i, n + j) for i, j in edges} | {(i, n + x) for i, x in enumerate(p)}
 
 
 def syms(n, edges):
+    """Перечисляет различные образы набора рёбер при поворотах и отражениях цикла.
+
+    @param n Число вершин в колесе.
+    @param edges Неориентированные рёбра в нумерации с нуля.
+    """
     return {
         tuple(sorted(E((a * i + b) % n, (a * j + b) % n) for i, j in edges))
         for a in (1, -1)
@@ -216,6 +278,11 @@ def syms(n, edges):
 
 
 def matchings(vertices, allowed):
+    """Порождает совершенные паросочетания, состоящие только из разрешённых пар.
+
+    @param vertices Вершины, которые требуется разбить на пары.
+    @param allowed Разрешённые пары вершин.
+    """
     if not vertices:
         yield set()
         return
@@ -227,6 +294,7 @@ def matchings(vertices, allowed):
 
 
 def examples():
+    """Проверяет числовые примеры и перестановки из доказательств."""
     hp = cycle(6) | {(0, 2), (1, 4), (3, 5)}
     hq = cycle(6) | {(0, 3), (1, 4), (2, 5)}
     d = {}
@@ -278,6 +346,7 @@ def examples():
         assert sorted(i for i, j in levels(g, 0).items() if j > 2) == outside
 
     def wheel20(u, v):
+        """Строит колесо порядка 20 со своим шагом для каждой чётности."""
         return graph(
             20,
             cycle(20)
@@ -342,7 +411,7 @@ def examples():
 
 
 def construction():
-    """Контроль обеих ветвей циклической конструкции. Бесконечность имеет номер n-1."""
+    """Проверяет циклическое разложение при обеих чётностях порядка до 64 вершин."""
     total = 0
     for n in range(4, 65):
         v = n - 1
@@ -366,6 +435,7 @@ def construction():
             j = r // 2 if n % 2 else r
 
             def shift(x):
+                """Сдвигает конечные номера по модулю, оставляя выделенную вершину на месте."""
                 return v if x == v else (x + j) % v
 
             H = set.union(*blocks[j:])
@@ -378,6 +448,7 @@ def construction():
 
 
 def run():
+    """Сверяет контрольные суммы источников, сводки и конструкции с опубликованными числами."""
     for name, record in obj("origin.json").items():
         assert hashlib.sha256((root / name).read_bytes()).hexdigest() == record["sha256"], name
     res = registry()

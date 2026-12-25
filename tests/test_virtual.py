@@ -1,3 +1,5 @@
+"""Сопоставление неявных каталогов с перечислением классов и пороговой проверкой."""
+
 from contextlib import closing
 from itertools import permutations
 
@@ -8,6 +10,10 @@ from engine.control import Controller
 
 
 def test_virtual_catalog_all_61626(tmp_path):
+    """Проверяет все 61 626 позиций контрольного неявного каталога.
+
+    @param tmp_path Временный каталог теста.
+    """
     c = Controller(tmp_path)
     c.start(dict(mode="target", n=8, k=3, w=2, l=1, seconds=5, threads=1, strategy="catalog"))
     assert c.wait() == "completed"
@@ -36,6 +42,11 @@ def test_virtual_catalog_all_61626(tmp_path):
 
 @pytest.mark.parametrize("n,k", [(4, 3), (5, 4), (6, 3), (7, 4), (8, 3)])
 def test_complement_classes(n, k):
+    """Сопоставляет классы паросочетаний с классами их дополнений.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     h = _native.search(n, k, 1, 0, [], [], 0, 0, 0, 1)["chords"]
     full = {(x, y + n) for x in range(n) for y in range(n)}
     keys = set()
@@ -51,6 +62,10 @@ def test_complement_classes(n, k):
 
 
 def test_joint_sat_proves_but_does_not_close_catalog(tmp_path):
+    """Проверяет доказанный минимум при неполном перечислении классов.
+
+    @param tmp_path Временный каталог теста.
+    """
     c = Controller(tmp_path)
     c.start(dict(n=6, k=3, w=2, l=1, threads=1, strategy="proof", slice_ms=500, seconds=3))
     assert c.wait() == "completed"

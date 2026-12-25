@@ -8,6 +8,7 @@ from functools import wraps
 
 from . import __version__
 
+## Таблицы для участков поиска, регистрации задач и ревизий.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS grid_progress(
  session INTEGER PRIMARY KEY REFERENCES sessions, spec TEXT NOT NULL, cursor INTEGER NOT NULL,
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS unsealed(task INTEGER PRIMARY KEY);
 
 
 def _triggers():
+    """Формирует триггеры SQLite, помечающие затронутые задачи до завершения публикации."""
     statements = []
     # Маркер живёт в той же транзакции, что и запись, и переживает аварийный выход.
     # UPDATE/DELETE ранее опубликованных графов и колёс не входят в протокол добавления.
@@ -56,21 +58,35 @@ def _triggers():
 
 
 SCHEMA += _triggers()
+## Соединение, в котором выполняется текущая публикация.
 _current = ContextVar("publication", default=None)
 
 
 def digest(value):
+    """Вычисляет контрольную сумму упорядоченной JSON-записи.
+
+    @param value Набор полей ревизии, представимый в JSON.
+    """
     return hashlib.sha256(
         json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False).encode()
     ).hexdigest()
 
 
 def guard(db):
+    """Обнаруживает несогласованную запись при чтении вне текущей публикации.
+
+    @param db Соединение SQLite с реестром.
+    """
     if _current.get() is not db and db.execute("SELECT 1 FROM unsealed LIMIT 1").fetchone():
         raise ValueError("Несогласованная ревизия архива. Проверьте снимок перед продолжением")
 
 
 def parts(db, tid):
+    """Читает состояние частей точного перебора для заданной задачи.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    """
     return [
         tuple(x)
         for x in db.execute(
@@ -81,7 +97,17 @@ def parts(db, tid):
 
 
 def _signature(db, tid, rev, last, root):
+    """Связывает состояние задачи, каталог и контрольные точки в одной ревизии.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    @param rev Номер ревизии задачи.
+    @param last Последний учтённый идентификатор графа.
+    @param root Сумма по накопленной последовательности графов.
+    """
+
     def rows(sql):
+        """Возвращает строки ревизии в порядке, заданном запросом."""
         return [tuple(x) for x in db.execute(sql, (tid,))]
 
     task = rows("SELECT * FROM tasks WHERE id=?")
@@ -103,6 +129,13 @@ def _signature(db, tid, rev, last, root):
 
 
 def _extend(db, tid, last=0, root=""):
+    """Дополняет цепочку контрольных сумм новыми представителями каталога.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    @param last Последний учтённый идентификатор графа.
+    @param root Сумма для предыдущего участка последовательности.
+    """
     for ident, wid, d, checksum in db.execute(
         "SELECT id,wheel,d,checksum FROM graphs WHERE task=? AND id>? ORDER BY id", (tid, last)
     ):
@@ -112,6 +145,11 @@ def _extend(db, tid, last=0, root=""):
 
 
 def _seal(db, tid):
+    """Регистрирует следующую согласованную ревизию изменённой задачи.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    """
     if not tid:
         raise ValueError("Замена неизменяемого графа вне процедуры переноса")
     row = db.execute("SELECT revision,last_graph,root FROM revisions WHERE task=?", (tid,)).fetchone()
@@ -122,6 +160,11 @@ def _seal(db, tid):
 
 
 def verify(db, tid):
+    """Повторно вычисляет контрольную сумму ревизии по сохранённым записям.
+
+    @param db Соединение SQLite с реестром.
+    @param tid Идентификатор задачи.
+    """
     row = db.execute("SELECT * FROM revisions WHERE task=?", (tid,)).fetchone()
     if not row:
         raise ValueError("Отсутствует ревизия задачи")
@@ -134,7 +177,10 @@ def verify(db, tid):
 
 @contextmanager
 def transaction(db):
-    """Вложенные операции публикуются вместе. Внешним COMMIT управляет координатор."""
+    """Объединяет вложенные изменения в одну публикацию. Внешний COMMIT выполняет координатор.
+
+    @param db Соединение SQLite с реестром.
+    """
     if _current.get() is db:
         yield
         return
@@ -157,8 +203,14 @@ def transaction(db):
 
 
 def atomic(fn):
+    """Оборачивает операцию записи в контекст публикации журнала.
+
+    @param fn Функция записи с соединением в первом аргументе.
+    """
+
     @wraps(fn)
     def run(db, *args, **kwargs):
+        """Вызывает операцию внутри транзакции координатора."""
         with transaction(db):
             return fn(db, *args, **kwargs)
 
@@ -166,11 +218,21 @@ def atomic(fn):
 
 
 def lengths(t):
+    """Перечисляет возможные длины самой длинной хорды.
+
+    @param t Строка задачи из реестра.
+    """
     return list(range((t["k"] + 1) // 2, t["n"] // 2 + 1))
 
 
 def progress(db, t, job, out):
-    """Связать результат с предыдущим фронтом именно этой ветви."""
+    """Сопоставляет продолжение точного поиска с состоянием той же ветви до запуска.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    @param job Выданное задание с состоянием поиска.
+    @param out Ответ вычислителя для данного задания.
+    """
     tid = t["id"]
     ell = job.get("anchor_length", 0)
     old = db.execute("SELECT * FROM partitions WHERE task=? AND length=?", (tid, ell)).fetchone()
@@ -206,6 +268,11 @@ def progress(db, t, job, out):
 
 
 def check_progress(db, t):
+    """Проверяет согласованность участков перебора с сохранёнными точками продолжения.
+
+    @param db Соединение SQLite с реестром.
+    @param t Строка задачи из реестра.
+    """
     tid = t["id"]
     branches = {
         r[0]: (r[1], r[2])

@@ -11,6 +11,7 @@ from . import archive as store
 from . import solver
 from .verify import check, validate
 
+## Исходные настройки новой вычислительной сессии.
 DEFAULTS = dict(
     mode="auto",
     stage="both",
@@ -40,10 +41,17 @@ DEFAULTS = dict(
     nodes=0,
     steps=0,
 )
+## Параметры, которые разрешено менять в ходе расчёта.
 EDITABLE = ("threads", "cpu", "ram_gb", "storage_gb", "min_free_gb", "strategy", "checkpoint", "refresh")
 
 
 def numbers(x, lo, hi):
+    """Разбирает целые числа и диапазоны в упорядоченный список без повторений.
+
+    @param x Перечень значений и интервалов через запятую.
+    @param lo Нижняя граница диапазона включительно.
+    @param hi Верхняя граница диапазона включительно.
+    """
     vals = set()
     for part in str(x).replace(" ", "").replace("–", "-").split(","):
         match = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
@@ -57,6 +65,10 @@ def numbers(x, lo, hi):
 
 
 def fixed_edges(s):
+    """Читает список хорд из пар номеров, разделённых запятыми.
+
+    @param s Список хорд вида 0-2,1-4,3-5.
+    """
     try:
         return [tuple(map(int, p.strip().split("-"))) for p in s.split(",")]
     except Exception as error:
@@ -64,6 +76,11 @@ def fixed_edges(s):
 
 
 def validate_config(options, starting=True):
+    """Объединяет настройки с исходными значениями и проверяет диапазоны параметров.
+
+    @param options Настройки запуска.
+    @param starting Проверять условия начала новой сессии.
+    """
     cfg = DEFAULTS | options
     if cfg.keys() - DEFAULTS.keys():
         raise ValueError("Неизвестный параметр запуска")
@@ -120,7 +137,10 @@ def validate_config(options, starting=True):
 
 
 def specification(cfg):
-    """Именно сетка с исходной нумерацией координат определяет смысл cursor."""
+    """Определяет порядок координат сетки для проверки сохранённого положения.
+
+    @param cfg Проверенные параметры сессии.
+    """
     grid = Grid(cfg)
     chords = ()
     if cfg["fixed"]:
@@ -129,16 +149,33 @@ def specification(cfg):
 
 
 def _member(t):
+    """Вычисляет числовой ключ задачи для сверки состава сессии.
+
+    @param t Строка задачи из реестра.
+    """
     return int(store.journal.digest([t[x] for x in ("id", "kind", "n", "k", "w", "l", "ref")]), 16)
 
 
 def register_grid(db, sid, cfg):
+    """Регистрирует описание сетки перед выдачей первой задачи.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param cfg Проверенные параметры сессии.
+    """
     db.execute(
         "INSERT INTO grid_progress VALUES(?,?,0,0,'0')", (sid, store.journal.digest(specification(cfg)))
     )
 
 
 def check_grid(db, sid, cfg, cursor):
+    """Проверяет сетку, число зарегистрированных точек и положение обхода.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param cfg Проверенные параметры сессии.
+    @param cursor Номер следующей точки в сетке параметров.
+    """
     progress = store.one(db, "SELECT * FROM grid_progress WHERE session=?", sid)
     if (
         not progress
@@ -155,16 +192,33 @@ def check_grid(db, sid, cfg, cursor):
 
 
 class Grid:
+    """Прямоугольная сетка параметров с последовательной регистрацией допустимых точек."""
+
     def __init__(self, cfg):
+        """Разбирает оси сетки и вычисляет размер их декартова произведения.
+
+        @param cfg Проверенные параметры сессии.
+        """
+        ## Проверенные настройки расчёта.
         self.cfg = cfg
+        ## Числа вершин в одном колесе.
         self.ns = numbers(cfg["n"], 4, 512)
+        ## Внутренние степени.
         self.ks = numbers(cfg["k"], 3, 511)
+        ## Числа слоёв по второму этапу.
         self.ws = [1] if cfg["stage"] == "wheel" else numbers(cfg["w"], 2, 12)
+        ## Числа соседей в других слоях.
         self.ls = [0] if cfg["stage"] == "wheel" else numbers(cfg["l"], 1, 4095)
+        ## Число точек до проверки допустимости.
         self.size = math.prod(map(len, (self.ns, self.ks, self.ws, self.ls)))
+        ## Хорды основания при расчёте фиксированной ветви.
         self.fixed = None
 
     def legal(self, x):
+        """Проверяет допустимость одной четвёрки параметров.
+
+        @param x Четвёрка N, K, W, L.
+        """
         try:
             validate(*x)
             return True
@@ -172,19 +226,34 @@ class Grid:
             return False
 
     def probes(self):
+        """Выбирает значения обеих чётностей для проверки существования допустимой точки."""
+
         # Для существования достаточно самого малого K,L каждой чётности.
         def first(xs):
+            """Берёт минимальное значение каждой представленной чётности."""
             return list(dict((x % 2, x) for x in reversed(xs)).values())
 
         return product(self.ns, first(self.ks), self.ws, first(self.ls))
 
     def point(self, i):
+        """Преобразует сквозной номер точки в четвёрку параметров.
+
+        @param i Номер точки с нуля до размера сетки без правого конца.
+        """
         i, l = divmod(i, len(self.ls))
         i, w = divmod(i, len(self.ws))
         n, k = divmod(i, len(self.ks))
         return self.ns[n], self.ks[k], self.ws[w], self.ls[l]
 
     def fill(self, db, sid, cursor, budget):
+        """Добавляет очередные допустимые задачи с учётом бюджета регистрации.
+
+        @param db Соединение SQLite с реестром.
+        @param sid Номер вычислительной сессии.
+        @param cursor Номер следующей точки в сетке параметров.
+        @param budget Бюджет просмотра точек.
+        @return Положение для продолжения обхода сетки.
+        """
         deadline = time.monotonic() + 0.04
         issued = 0
         progress = store.one(db, "SELECT * FROM grid_progress WHERE session=?", sid)
@@ -228,6 +297,12 @@ class Grid:
 
 
 def priority(t, cfg, now):
+    """Вычисляет приоритет задачи по её границам, возрасту и выбранной стратегии.
+
+    @param t Строка задачи из реестра.
+    @param cfg Проверенные параметры сессии.
+    @param now Текущая отметка времени.
+    """
     size = t["n"] * t["w"]
     wait = min(300, now - t["touched"]) if t["touched"] else 1
     gap = (t["ub"] or t["lb"]) - t["lb"]
@@ -258,6 +333,15 @@ def priority(t, cfg, now):
 
 
 def select(db, sid, cfg, ms, slots, rescue=False):
+    """Подбирает задания на ближайший пакет с учётом зависимостей и числа потоков.
+
+    @param db Соединение SQLite с реестром.
+    @param sid Номер вычислительной сессии.
+    @param cfg Проверенные параметры сессии.
+    @param ms Бюджет времени в миллисекундах.
+    @param slots Число свободных мест в пакете.
+    @param rescue Режим дополнительного отбора при нехватке заданий.
+    """
     store.journal.guard(db)
     field = "complete" if cfg["strategy"] == "catalog" else "proved"
     order = "(t.touched=0), t.touched,t.id" if rescue else "t.touched,t.id"

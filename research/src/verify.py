@@ -1,6 +1,4 @@
-"""Independent arithmetic, graph and enumeration checks for the compact edition.
-Python 3.11+.  No project imports, no network and no modification of inputs.
-"""
+"""Независимый пересчёт диаметров и сравнение с результатами серии."""
 
 import csv
 import gzip
@@ -15,25 +13,45 @@ from collections import Counter, defaultdict, deque
 from itertools import combinations, permutations
 from pathlib import Path
 
+## Корень комплекта воспроизведения.
 R = Path(__file__).resolve().parents[1]
+## Входные таблицы и графы.
 I = R / "inputs"
+## Контрольные результаты переборов.
 O = R / "results"
 
 
 def digest(path):
+    """Считает контрольную сумму файла в двоичном режиме.
+
+    @param path Путь к файлу.
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def load(path):
+    """Загружает входную запись JSON.
+
+    @param path Путь к файлу.
+    """
     return json.loads(path.read_bytes())
 
 
 def rows(path):
+    """Читает CSV с заголовком и необязательной меткой UTF-8.
+
+    @param path Путь к файлу.
+    """
     with path.open(encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream))
 
 
 def release(path, content):
+    """Сравнивает результат с сохранённым JSON. Создание недостающей записи разрешает ключ --build.
+
+    @param path Путь к файлу.
+    @param content Повторно вычисленные данные.
+    """
     path = O / path
     content = json.dumps(content, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if "--build" in sys.argv and not path.exists():
@@ -42,14 +60,31 @@ def release(path, content):
 
 
 def key(z):
+    """Извлекает числовые координаты задачи из строки выгрузки.
+
+    @param z Строка исходной выгрузки.
+    """
     return tuple(int(z[i]) for i in ("n", "k", "w", "l"))
 
 
 def edges(P):
+    """Упорядочивает концы каждого ребра, затем сортирует весь набор.
+
+    @param P Набор неориентированных пар.
+    """
     return sorted(tuple(sorted(pair)) for pair in P)
 
 
 def graph(n, k, F, w=1, l=0, E=()):
+    """Проверяет квоты, копирует колесо во все слои и строит списки смежности.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param F Набор хорд выделенного цикла.
+    @param w Число одинаковых слоёв.
+    @param l Внешняя степень вершины в цилиндре.
+    @param E Межслойные рёбра.
+    """
     F = edges(F)
     assert len(set(F)) == len(F) == n * (k - 2) // 2 and all(
         0 <= i < j < n and 1 < j - i < n - 1 for i, j in F
@@ -74,6 +109,11 @@ def graph(n, k, F, w=1, l=0, E=()):
 
 
 def distances(adj, s):
+    """Вычисляет длины кратчайших путей от одной вершины.
+
+    @param adj Списки смежности графа.
+    @param s Номер исходной вершины.
+    """
     d = [-1] * len(adj)
     d[s] = 0
     q = deque([s])
@@ -88,12 +128,22 @@ def distances(adj, s):
 
 
 def measure(adj):
+    """Возвращает диаметр, гистограмму пар и матрицу расстояний.
+
+    @param adj Списки смежности графа.
+    """
     d = [distances(adj, s) for s in range(len(adj))]
     hist = Counter(d[i][j] for i, j in combinations(range(len(adj)), 2))
     return max(hist), [hist[j] for j in range(1, max(hist) + 1)], d
 
 
 def wheel(n, k, F):
+    """Вычисляет диаметр и проверяет ограничения A, S и T на хорды.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    @param F Набор хорд выделенного цикла.
+    """
     G = graph(n, k, F)
     steps = [{(u - i) % n for u in adj} - {1, n - 1} for i, adj in enumerate(G)]
     A = k % 2 and all(n // 2 in s for s in steps)
@@ -106,6 +156,11 @@ def wheel(n, k, F):
 # An opposite pair of steps at i forces the same pair on the whole orbit of i.
 # Exact covering by these orbits, with no quotient or use of the unrestricted answer.
 def paired(n, k):
+    """Перечисляет колёса с парными шагами, покрывая вершины орбитами циклических сдвигов.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     blocks = []
     for d in range(2, (n - 1) // 2 + 1):
         m = math.gcd(n, d)
@@ -118,6 +173,7 @@ def paired(n, k):
 
     # Branch on the first unfilled point, choosing ALL its remaining blocks.
     def visit(F):
+        """Выбирает все недостающие орбиты для первой незаполненной вершины."""
         i = next((v for v in range(n) if rem[v]), None)
         if i is None:
             yield edges(F)
@@ -143,6 +199,11 @@ def paired(n, k):
 
 
 def rotating(n, k):
+    """Перечисляет наборы хорд, инвариантные относительно сдвига на одну позицию.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     for pick in combinations(range(2, (n - 1) // 2 + 1), (k - 2) // 2):
         yield edges(
             [(v, (v + d) % n) for v in range(n) for d in pick]
@@ -151,15 +212,30 @@ def rotating(n, k):
 
 
 def fcode(F):
+    """Получает сравнимый кортеж упорядоченных хорд.
+
+    @param F Набор хорд выделенного цикла.
+    """
     return tuple(edges(F))
 
 
 def canon(F, n):
+    """Выбирает наименьший код по всем поворотам и отражениям цикла.
+
+    @param F Набор хорд выделенного цикла.
+    @param n Число вершин в колесе.
+    """
     return min(fcode([((a + s * i) % n, (a + s * j) % n) for i, j in F]) for a in range(n) for s in (-1, 1))
 
 
 def solutions(N=6):
+    """Перебирает совершенные паросочетания, не содержащие рёбер выделенного цикла.
+
+    @param N Число вершин в колесе.
+    """
+
     def visit(free, arcs):
+        """Достраивает паросочетание от свободной вершины с наименьшим номером."""
         if not free:
             yield arcs
             return
@@ -172,11 +248,17 @@ def solutions(N=6):
     return list(visit(set(range(N)), []))
 
 
+## Хорды шестивершинного колеса с треугольниками.
 P = [(0, 2), (1, 4), (3, 5)]
+## Три противоположные хорды на шести вершинах.
 Q = [(0, 3), (1, 4), (2, 5)]
 
 
 def wheels(p):
+    """Сверяет минимумы для колёс с результатами проверок ограничений на хорды.
+
+    @param p Словарь минимумов для заданных N и K.
+    """
     z = rows(I / "p_tests.csv")
     examples = {(v["n"], v["k"]): v for v in load(I / "p_examples.json")}
     anti = {u["n"]: u["feasible"] for u in map(json.loads, (O / "anti.jsonl").read_text().splitlines())}
@@ -239,6 +321,7 @@ def wheels(p):
 
 
 def demonstrations():
+    """Проверяет заданные наборы хорд и указанные расстояния в примерах."""
     sol = solutions()
     assert {canon(f, 6) for f in sol} == {canon(P, 6), canon(Q, 6)}
     assert len(sol) == 4 and all(wheel(6, 3, f)[0] == 2 for f in sol)
@@ -317,9 +400,16 @@ def demonstrations():
 
 
 def tree(E, G, d):
+    """Сверяет рёбра контрольного дерева с уровнями поиска в ширину.
+
+    @param E Межслойные рёбра.
+    @param G Списки смежности графа.
+    @param d Расстояния от корня дерева.
+    """
     src = (R / "src/four.tex").read_text()
 
     def ids(x):
+        """Переводит метку из буквы слоя и локального номера в сквозной индекс."""
         return "ABCD".index(x[0]) * 6 + int(x[1])
 
     seen = {ids(i): int(j) for i, j in re.findall(r"([A-D][0-5])/[\d.]+/([0-3])", src)}
@@ -344,6 +434,7 @@ def tree(E, G, d):
 
 
 def cylinder_examples():
+    """Сравнивает все 720 перестановок для каждого из двух шестивершинных оснований."""
     out = {}
     swap = (0, 1, 3, 2, 5, 4)
     for H, F in [("P", P), ("Q", Q)]:
@@ -383,6 +474,11 @@ def cylinder_examples():
 
 
 def bounds(n, k):
+    """Обращает границу Мура для заданного порядка и степени.
+
+    @param n Число вершин в колесе.
+    @param k Степень вершины внутри колеса.
+    """
     total = 1
     branch = k
     steps = 0
@@ -394,6 +490,7 @@ def bounds(n, k):
 
 
 def core():
+    """Проверяет состав и диаметры основной серии из 357 задач."""
     atlas = rows(I / "atlas.csv")
     maps = {key(z): z for z in atlas}
     assert len(atlas) == len(maps) == 357
@@ -464,6 +561,11 @@ def core():
 
 
 def local(p, q):
+    """Сопоставляет локальные результаты с минимумами основной серии.
+
+    @param p Минимумы первого этапа.
+    @param q Минимумы второго этапа.
+    """
     grouped = defaultdict(list)
     table = {key(r) + (int(r["wheel_id"]),): r for r in rows(I / "R.csv")}
     assert len(table) == 5551
@@ -514,6 +616,7 @@ def local(p, q):
 
 
 def sevenchecks():
+    """Сверяет число размещений по типам матриц для семи слоёв."""
     tab = rows(O / "seven.csv")
     assert len(tab) == 46 and len({r["type"] for r in tab}) == 23
     counts = {h: sum(int(r["s7"]) for r in tab if r["H"] == h) for h in "PQ"}
@@ -524,6 +627,11 @@ def sevenchecks():
 
 
 def transitions(p, q):
+    """Проверяет изменение диаметра при изменении параметров соседних задач.
+
+    @param p Минимумы первого этапа.
+    @param q Минимумы второго этапа.
+    """
     totals = defaultdict(Counter)
     for s in rows(I / "transitions.csv"):
         if s["stage"] != "extended":
@@ -561,6 +669,7 @@ def transitions(p, q):
 
 
 def recompute():
+    """Собирает и повторно запускает независимые программы для хорд и семи слоёв."""
     with tempfile.TemporaryDirectory() as temp:
         for name, output, args in [
             ("antipode_rows", "anti.jsonl", ["18", "20", "22", "24"]),
@@ -577,6 +686,7 @@ def recompute():
 
 
 def main():
+    """Сопоставляет контрольные суммы, графы и числовые результаты основной серии."""
     if not __debug__:
         raise SystemExit("Запустите без -O")
     for f, rec in load(R / "origin.json").items():

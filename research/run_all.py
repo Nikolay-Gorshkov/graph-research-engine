@@ -63,6 +63,7 @@ def main():
         "check_local.py",
     ]:
         invoke(file)
+    invoke("equal_chords.py")
     invoke("projections12.py")
     invoke("families.py")
     invoke("structure.py")

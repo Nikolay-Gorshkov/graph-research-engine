@@ -1,6 +1,13 @@
 """Проверка опубликованных расчётов без изменения входных данных."""
 
-import argparse, os, sys, subprocess, tempfile, zipfile, time, hashlib
+import argparse
+import hashlib
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -56,7 +63,7 @@ def main():
     invoke("projections12.py")
     invoke("families.py")
     invoke("structure.py")
-    invoke("src/graph_qa.py", "qa/graphqa")
+    invoke("src/graph_qa.py")
     if args.full:
         invoke("src/algorithms.py")
         invoke("check_seven.py")

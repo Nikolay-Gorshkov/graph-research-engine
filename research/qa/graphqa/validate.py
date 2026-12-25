@@ -1,16 +1,11 @@
-"""Read a single explicit graph JSON. No discovery, execution or writes.
+"""Сверка графа из JSON с заданными параметрами, основанием и расстояниями."""
 
-Flat input requires N,K,edges and for II additionally W,L, for III also C,M.
-Provide the complete labelled parent as parent_edges, parent or parent_cylinder.
-Native envelopes use task/parent/result or parameters/parent_cylinder/result.
-The result is an internal witness check, not a certificate of optimality.
-"""
-
-from hashlib import sha256
 import json
+from hashlib import sha256
 from pathlib import Path
-from common import ROOT, issue, fingerprint
-from structure import check_graph, edge_set
+
+from .common import ROOT, fingerprint, issue
+from .structure import check_graph, edge_set
 
 
 def unique(fields):
@@ -63,14 +58,10 @@ def audit(path: Path):
         require(path.is_file(), "Файл не найден")
         raw = path.read_bytes()
         out.update(inputs=[name], sha256=sha256(raw).hexdigest())
-        record = json.loads(
-            raw.decode("utf-8-sig"), object_pairs_hook=unique, parse_constant=reject
-        )
+        record = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique, parse_constant=reject)
         require(isinstance(record, dict), "Ожидается один JSON-объект графа")
         wrapped = "result" in record
-        require(
-            not ("task" in record and "parameters" in record), "Два набора параметров"
-        )
+        require(not ("task" in record and "parameters" in record), "Два набора параметров")
         require(
             wrapped or not {"task", "parameters"}.intersection(record),
             "Отсутствует result",
@@ -83,14 +74,11 @@ def audit(path: Path):
             isinstance(src, dict) and isinstance(r, dict),
             "Нужны объекты параметров и результата",
         )
-        require(
-            not wrapped or "edges" not in record, "Неоднозначны edges и result.edges"
-        )
+        require(not wrapped or "edges" not in record, "Неоднозначны edges и result.edges")
         pointer = "/" + field if wrapped else ""
         params = {key: src[key] for key in "NKWLCM" if key in src}
         require(
-            {"N", "K"} <= params.keys()
-            and all(type(x) is int for x in params.values()),
+            {"N", "K"} <= params.keys() and all(type(x) is int for x in params.values()),
             "Нужны целые N, K и параметры этапа",
         )
         n = params["N"]
@@ -98,8 +86,7 @@ def audit(path: Path):
         c = params.get("C", 1)
         stage = 3 if c > 1 else 2 if w > 1 else 1
         require(
-            not wrapped
-            or (field == "parameters" and stage == 3 or field == "task" and stage == 2),
+            not wrapped or (field == "parameters" and stage == 3 or field == "task" and stage == 2),
             "Этап не совпадает со схемой вложенного результата",
         )
         out.update(
@@ -167,7 +154,7 @@ def audit(path: Path):
         result = check_graph(params, r["edges"], parent=parent)
         out["parent_checked"] = parent is not None
         desc = (
-            "Ступица с выделенным кольцом."
+            "Спицевое колесо с выделенным циклом."
             if stage == 1
             else "Копии сверены с переданным размеченным родителем."
             if parent is not None
@@ -194,11 +181,7 @@ def audit(path: Path):
                 "F3 — список межцилиндровых рёбер этапа III",
             )
             size = n * w
-            cross = {
-                (a, b)
-                for a, b in edge_set(r["edges"], result["order"])
-                if a // size != b // size
-            }
+            cross = {(a, b) for a, b in edge_set(r["edges"], result["order"]) if a // size != b // size}
             supplied = edge_set(r["F3"], result["order"])
             if cross != supplied:
                 problem(
@@ -216,9 +199,7 @@ def audit(path: Path):
                 f"Заявлено {lb}, требуется {result['moore']} ≤ LB ≤ {d}",
             )
         if "proven" in r:
-            require(
-                type(r["proven"]) is bool, "proven должно быть логическим значением"
-            )
+            require(type(r["proven"]) is bool, "proven должно быть логическим значением")
         if r.get("proven") or r.get("diameter_status") == "EXACT":
             require(
                 lb == d,

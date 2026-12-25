@@ -1,43 +1,37 @@
-"""Shared paths and formats for the additive Graph QA extension."""
+"""Общий формат диагностики и формулы контрольных сумм расстояний."""
 
-from pathlib import Path
-from hashlib import sha256
+import ast
 import json
-import sys
+import operator
+from hashlib import sha256
+from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-CI = HERE.parent
-sys.path.insert(0, str(CI))
-from quality import formula
-
-
-def read(p):
-    return Path(p).read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[2]
+CFG = json.loads(Path(__file__).with_name("policy.json").read_text(encoding="utf-8"))
+OPS = {ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Add: operator.add, ast.Sub: operator.sub}
 
 
-def load(p):
-    return json.loads(read(p))
+def calc(name, **values):
+    """Вычисляет арифметическое выражение с заданными именованными параметрами."""
+
+    def visit(node):
+        if isinstance(node, ast.Name):
+            return values[node.id]
+        if isinstance(node, ast.Constant) and type(node.value) in (float, int):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](visit(node.left), visit(node.right))
+        raise ValueError("Недопустимая формула")
+
+    return visit(ast.parse(CFG["formulas"][name], mode="eval").body)
 
 
 def dump(obj):
-    return json.dumps(
-        obj, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False
-    )
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
 
 
 def fingerprint(obj):
     return sha256(dump(obj).encode()).hexdigest()
-
-
-def hash_file(p):
-    with Path(p).open("rb") as f:
-        return __import__("hashlib").file_digest(f, "sha256").hexdigest()
-
-
-def save(path, content):
-    with path.open("x", encoding="utf-8") as f:
-        f.write(content if isinstance(content, str) else dump(content))
 
 
 def issue(code, where, reason, evidence, fix, severity="critical"):
@@ -49,13 +43,3 @@ def issue(code, where, reason, evidence, fix, severity="critical"):
         fix=fix,
         severity=severity,
     )
-
-
-CFG = load(HERE / "policy.json")
-PROGRAM = ROOT / CFG["program"]
-ARCHIVE = ROOT / CFG["archive"]
-BLOCK = ROOT / CFG["block_records"]
-
-
-def calc(name, **kw):
-    return formula(CFG["formulas"][name], **kw)

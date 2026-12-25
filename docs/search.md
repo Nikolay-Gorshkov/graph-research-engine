@@ -21,8 +21,7 @@ first = _native.search(*args, b"", options)
 second = _native.search(*args, first["state"], options)
 
 assert verify.check(11, 4, 1, 0, second["chords"])["diameter"] <= cap
-verified = verify.check(11, 4, 2, 2, second["chords"], second["external"],
-                        expected=second["diameter"])
+verified = verify.check(11, 4, 2, 2, second["chords"], second["external"], expected=second["diameter"])
 print(verified["diameter"], verified["pair"])
 ```
 

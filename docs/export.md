@@ -30,10 +30,10 @@ from pathlib import Path
 import networkx as nx
 from engine.export import read
 
-data = Path('graph.graph6').read_bytes()
+data = Path("graph.graph6").read_bytes()
 graph = nx.from_graph6_bytes(data.splitlines()[0])
-record = read(data, 'graph6')
-print(graph.number_of_nodes(), record['diameter'], record['stats']['pair'])
+record = read(data, "graph6")
+print(graph.number_of_nodes(), record["diameter"], record["stats"]["pair"])
 ```
 
 ## Таблицы
@@ -56,7 +56,7 @@ print(graph.number_of_nodes(), record['diameter'], record['stats']['pair'])
 ```python
 from engine.export import analyze
 
-for group in analyze('results.parquet'):
+for group in analyze("results.parquet"):
     print(group)
 ```
 

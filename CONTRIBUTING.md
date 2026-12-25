@@ -20,6 +20,7 @@
 ```sh
 python3 -B research/run_all.py --full
 python3 -B research/triangles9.py
+python3 -B research/chordal.py
 python3 -B research/diameters.py
 ```
 

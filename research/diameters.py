@@ -71,6 +71,13 @@ def render(source):
                 values = (str(value) + ("†" if mark else "") for value, mark in sorted(groups[d]))
                 cells.append(", ".join(values) or "—")
             lines.append("| " + " | ".join(cells) + " |")
+        if wheels:
+            lines.extend(
+                [
+                    "",
+                    "[Сравнение с хордальными кольцами степени три](README.md#хордальные-кольца-степени-три) · [CSV](results/chordal.csv)",
+                ]
+            )
     return "\n".join(lines) + "\n"
 
 

@@ -37,7 +37,7 @@ def regular(g, k):
     """Проверяет степени, симметрию смежности и отсутствие петель.
 
     @param g Списки смежности графа.
-    @param k Степень вершины внутри колеса.
+    @param k Требуемая степень каждой вершины графа.
     """
     assert all(len(a) == k and i not in a and all(i in g[j] for j in a) for i, a in enumerate(g))
 
@@ -70,10 +70,11 @@ def diameter(g):
 
 
 def within(g, h):
-    """Проверяет, покрывает ли каждый шар заданного радиуса весь граф.
+    """Находит первый радиус, при котором каждый шар покрывает весь граф.
 
     @param g Списки смежности графа.
-    @param h Проверяемый радиус шара.
+    @param h Верхняя граница радиуса поиска.
+    @return Диаметр графа либо None, если он больше h или граф несвязен.
     """
     n = len(g)
     masks = [1 << i for i in range(n)]
@@ -325,18 +326,22 @@ def validate_block(n, l, rows, f):
     @param l Внешняя степень вершины в цилиндре.
     @param rows Списки межслойных соседей внутри цилиндра.
     @param f Перестановка партнёров между цилиндрами.
+    @return Измеренные диаметры цилиндра и блока.
     """
     g = make_cylinder(n, rows)
     regular(g, n - 1 + l)
-    assert within(g, 2) == (1 if l == n else 2)
+    d2 = within(g, 2)
+    assert d2 == (1 if l == n else 2)
     assert all(f[v] in g[f[u]] for u, v in combinations(range(2 * n), 2) if v not in g[u])
     b = [set(row) for row in g] + [{x + 2 * n for x in row} for row in g]
     for i, j in enumerate(f):
         add(b, i, 2 * n + j)
     regular(b, n + l)
-    assert within(b, 2) == 2
+    d3 = within(b, 2)
+    assert d3 == 2
     if n <= 9:
-        assert diameter(b) == 2
+        assert diameter(b) == d3
+    return d2, d3
 
 
 def small_nonexistence():
@@ -367,44 +372,61 @@ def small_nonexistence():
     return sum(count.values())
 
 
-def blocks():
-    """Испытывает конструкции блока по обе стороны границы N = 4L."""
-    tested = above = 0
-    ex_min = ex_max = 0
+def block_cases():
+    """Для каждой пары N и L строит два одинаковых цилиндра и измеряет диаметры.
+
+    @return Итератор по параметрам N, K, W, L, C, M и диаметрам D2, D3.
+    """
     for n in range(4, 65):
-        # При N>4L берём L циклических сдвигов и тождественное соответствие.
-        # Максимальное расстояние три проверяем напрямую. Одной проверки
-        # примера для нижней границы недостаточно, она доказана в приложении А.
+        # При N > 4L берём L циклических сдвигов и тождественное соответствие.
+        # Нижняя оценка для любого соединения доказана в docs/bounds.md, § 8.
         for ell in range(1, ceiling(n, 4)):
             assert n > 4 * ell
             g = make_cylinder(n, [{(i + d) % n for d in range(ell)} for i in range(n)])
             regular(g, n - 1 + ell)
-            assert within(g, 2) == 2
+            d2 = within(g, 2)
+            assert d2 == 2
             b = [set(row) for row in g] + [{x + 2 * n for x in row} for row in g]
             for i in range(2 * n):
                 add(b, i, i + 2 * n)
             regular(b, n + ell)
-            assert within(b, 3) == 3
+            d3 = within(b, 3)
+            assert d3 == 3
             if n <= 9:
-                assert diameter(b) == 3
-            above += 1
+                assert diameter(b) == d3
+            yield n, n - 1, 2, ell, 2, 1, d2, d3
         rows, f = block_initial(n)
-        for l in range(ceiling(n, 4), n + 1):
-            if l > ceiling(n, 4):
+        for ell in range(ceiling(n, 4), n + 1):
+            if ell > ceiling(n, 4):
                 extend(rows)
-            validate_block(n, l, rows, f)
-            ex_min += n == 4 * l
-            ex_max += l == n
-            tested += 1
-    assert tested + above == sum(range(4, 65))
+            d2, d3 = validate_block(n, ell, rows, f)
+            yield n, n - 1, 2, ell, 2, 1, d2, d3
+
+
+## Заголовок таблицы для двух цилиндров из полных колёс.
+BLOCK_FIELDS = ("n", "k", "w", "l", "c", "m", "D2", "D3")
+
+
+def blocks():
+    """Сверяет измерения для блоков с каждой строкой таблицы и считает граничные случаи."""
+    cases = list(block_cases())
+    with (ROOT / "results/blocks.csv").open(encoding="utf-8", newline="") as stream:
+        reader = csv.reader(stream)
+        assert tuple(next(reader)) == BLOCK_FIELDS
+        assert [tuple(map(int, row)) for row in reader] == cases
+    keys = {(n, ell) for n, _, _, ell, *_ in cases}
+    assert len(keys) == len(cases)
+    assert keys == {(n, ell) for n in range(4, 65) for ell in range(1, n + 1)}
+    assert all(row[-1] == (2 if row[0] <= 4 * row[3] else 3) for row in cases)
+    counts = Counter(row[-1] for row in cases)
     return dict(
         nmin=4,
         nmax=64,
-        tested=tested,
-        above=above,
-        all=tested + above,
-        boundary=ex_min,
-        full=ex_max,
+        tested=counts[2],
+        above=counts[3],
+        all=len(cases),
+        boundary=sum(n == 4 * ell for n, ell in keys),
+        full=sum(ell == n for n, ell in keys),
         excluded5_nodes=small_nonexistence(),
     )
 
@@ -413,6 +435,11 @@ def main():
     """Сопоставляет результаты по семействам с файлом families.json."""
     if not __debug__:
         raise SystemExit("Нужен Python без -O")
+    if sys.argv[1:] == ["--blocks-csv"]:
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(BLOCK_FIELDS)
+        writer.writerows(block_cases())
+        return
     report = dict(cubic=cubic(), cycles=symmetric(), bipartite=bipartite(), block=blocks())
     if "--json" in sys.argv:
         print(json.dumps(report, ensure_ascii=False, indent=2))

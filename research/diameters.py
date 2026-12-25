@@ -41,7 +41,8 @@ def render(source):
     lines = [
         "# Минимальные диаметры",
         "",
-        " · ".join("[Колёса](#колёса)" if w == 1 else f"[W = {w}](#w--{w})" for w in sorted(tables)),
+        " · ".join("[Колёса](#колёса)" if w == 1 else f"[W = {w}](#w--{w})" for w in sorted(tables))
+        + " · [Блоки](results/blocks.csv)",
         "",
         f"В [исходной таблице](inputs/atlas.csv) {len(points)} задач. Столбец **D** содержит итоговый минимум. "
         f"Для {extra} задач со знаком † потребовалась [дополнительная проверка](verification.md). "

@@ -114,7 +114,7 @@ def summary(db, root, sid):
             text.append(
                 "| "
                 + " | ".join(
-                    str(t[k] if t[k] != None else "…") for k in "id kind n k w l lb ub classes".split()
+                    str(t[k] if t[k] is not None else "…") for k in "id kind n k w l lb ub classes".split()
                 )
                 + " | "
                 + status

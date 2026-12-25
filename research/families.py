@@ -6,11 +6,13 @@ python3 -B families.py --json             # вывести воспроизво�
 Для произвольных параметров за пределами теста нужны доказательства в НИР.
 """
 
+import csv
+import json
+import sys
 from collections import Counter, deque
-from itertools import combinations, product, permutations
-from pathlib import Path
+from itertools import combinations, product
 from math import comb, isqrt
-import csv, sys, json
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
@@ -26,10 +28,7 @@ def add(g, x, y):
 
 
 def regular(g, k):
-    assert all(
-        len(a) == k and i not in a and all(i in g[j] for j in a)
-        for i, a in enumerate(g)
-    )
+    assert all(len(a) == k and i not in a and all(i in g[j] for j in a) for i, a in enumerate(g))
 
 
 def dist(g, s):
@@ -163,13 +162,14 @@ def bipartite_diameter(w, n):
     """В слое индексы 0...n-1 принадлежат первой доле, n...2n-1 второй."""
     assert w >= 4 and n >= 2 * (w - 1)
     g = [set() for _ in range(2 * w * n)]
-    at = lambda i, c, j: 2 * i * n + c * n + j
+
+    def at(i, c, j):
+        return 2 * i * n + c * n + j
+
     for a in range(w):
         for i, j in product(range(n), repeat=2):
             add(g, at(a, 0, i), at(a, 1, j))
-    left = {
-        (a, c): deque(at(a, c, i) for i in range(n)) for a in range(w) for c in range(2)
-    }
+    left = {(a, c): deque(at(a, c, i) for i in range(n)) for a in range(w) for c in range(2)}
     for a, b in combinations(range(w), 2):
         for c, d in product(range(2), repeat=2):
             add(g, left[a, c].popleft(), left[b, d].popleft())
@@ -198,9 +198,7 @@ def bipartite():
         for subset in combinations(types, k):
             served = {(1 - c, 1 - d) for c, d in subset}
             assert (served == types) == (k == 4)
-    return dict(
-        tested=tested, wmin=4, wmax=13, extra_per_side=6, requirements=len(types)
-    )
+    return dict(tested=tested, wmin=4, wmax=13, extra_per_side=6, requirements=len(types))
 
 
 def extend(rows):
@@ -263,9 +261,7 @@ def validate_block(n, l, rows, f):
     g = make_cylinder(n, rows)
     regular(g, n - 1 + l)
     assert within(g, 2) == (1 if l == n else 2)
-    assert all(
-        f[v] in g[f[u]] for u, v in combinations(range(2 * n), 2) if v not in g[u]
-    )
+    assert all(f[v] in g[f[u]] for u, v in combinations(range(2 * n), 2) if v not in g[u])
     b = [set(row) for row in g] + [{x + 2 * n for x in row} for row in g]
     for i, j in enumerate(f):
         add(b, i, 2 * n + j)
@@ -342,12 +338,10 @@ def blocks():
     )
 
 
-if __name__ == "__main__":
+def main():
     if not __debug__:
         raise SystemExit("Нужен Python без -O")
-    report = dict(
-        cubic=cubic(), cycles=symmetric(), bipartite=bipartite(), block=blocks()
-    )
+    report = dict(cubic=cubic(), cycles=symmetric(), bipartite=bipartite(), block=blocks())
     if "--json" in sys.argv:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
@@ -355,3 +349,7 @@ if __name__ == "__main__":
         print("Сверены все семейства и файл results/families.json.")
         for key, record in report.items():
             print(key, {k: v for k, v in record.items() if not isinstance(v, list)})
+
+
+if __name__ == "__main__":
+    main()

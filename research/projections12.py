@@ -2,35 +2,22 @@
 Сопоставляются числа кандидатов для каждого класса оптимальных колёс.
 """
 
-from audit_nir import root
-import itertools as it
 import csv
-import io
-import zipfile
 import gzip
+import io
+import itertools as it
 import json
+import zipfile
 from collections import Counter
 
-z = zipfile.ZipFile(root / "Специальные случаи.zip")
-expected = {
-    int(x["wheel_id"]): int(x["candidates"])
-    for x in csv.DictReader(
-        io.TextIOWrapper(
-            z.open("analysis/cylinders/two_regular.csv"), encoding="utf-8-sig"
-        )
-    )
-    if x["n"] == "12"
-}
+from audit_nir import root
 
 
 def projections(g):
     # Пары на расстоянии >2 требуют общего соседа на противоположной стороне.
     # Достраиваем этот граф до степени два. Кратность два отвечает внешнему циклу длины 4.
     n = len(g)
-    far = [
-        set(range(n)) - {i} - s - set().union(*(g[v] for v in s))
-        for i, s in enumerate(g)
-    ]
+    far = [set(range(n)) - {i} - s - set().union(*(g[v] for v in s)) for i, s in enumerate(g)]
     if any(len(f) > 2 for f in far):
         return
     res = [2 - len(s) for s in far]
@@ -58,9 +45,7 @@ def projections(g):
             return
         if sum(res[i + 1 :]) < res[i]:
             return
-        for add in it.combinations_with_replacement(
-            [j for j in range(i + 1, n) if res[j]], res[i]
-        ):
+        for add in it.combinations_with_replacement([j for j in range(i + 1, n) if res[j]], res[i]):
             if any(add.count(j) > res[j] for j in add):
                 continue
             new = set(add) - far[i]
@@ -92,43 +77,56 @@ def maps(a, b):
             continue
         for tail in maps(a[1:], b[:t] + b[t + 1 :]):
             for s, j in [(1, 0)] if m == 2 else it.product((-1, 1), range(m)):
-                yield tail + tuple(
-                    (x[i], y[(j + s * r) % m]) for i in range(m) for r in (i, i + 1)
-                )
+                yield tail + tuple((x[i], y[(j + s * r) % m]) for i in range(m) for r in (i, i + 1))
 
 
-total = 0
-checked = 0
-seen = set()
-for rec in map(json.loads, gzip.open(root / "inputs/R_edges.jsonl.gz")):
-    if [rec[k] for k in "nkwl"] != [12, 3, 2, 2]:
-        continue
-    n = 12
-    g = [{(i - 1) % n, (i + 1) % n} for i in range(n)]
-    for a, b in rec["F1"]:
-        g[a].add(b)
-        g[b].add(a)
-    ps = list(projections(g))
-    c = 0
-    for a, b in it.product(ps, ps):
-        if list(map(len, a)) != list(map(len, b)):
-            continue
-        for links in maps(a, b):
-            assert len(links) == 24 == len(set(links))
-            assert Counter(x for x, y in links) == Counter({v: 2 for v in range(n)})
-            assert Counter(y for x, y in links) == Counter({v: 2 for v in range(n)})
-            covered = set()
-            for u, v in links:
-                covered.add((u, v))
-                covered.update((k, v) for k in g[u])
-                covered.update((u, k) for k in g[v])
-            assert len(covered) < 144
-            c += 1
-    assert c == expected[rec["wheel_id"]], (c, expected[rec["wheel_id"]])
-    total += c
-    checked += 1
-    seen.add(rec["wheel_id"])
-assert seen == set(expected) and len(seen) == checked == 101 and total == 236
-print(
-    f"Задача (12,3,2,2). Число оснований {checked}, число допустимых совмещений {total}. Полных покрытий нет."
-)
+def main():
+    with zipfile.ZipFile(root / "Специальные случаи.zip") as z:
+        expected = {
+            int(x["wheel_id"]): int(x["candidates"])
+            for x in csv.DictReader(
+                io.TextIOWrapper(z.open("analysis/cylinders/two_regular.csv"), encoding="utf-8-sig")
+            )
+            if x["n"] == "12"
+        }
+
+    total = 0
+    checked = 0
+    seen = set()
+    with gzip.open(root / "inputs/R_edges.jsonl.gz") as graphs:
+        for rec in map(json.loads, graphs):
+            if [rec[k] for k in "nkwl"] != [12, 3, 2, 2]:
+                continue
+            n = 12
+            g = [{(i - 1) % n, (i + 1) % n} for i in range(n)]
+            for a, b in rec["F1"]:
+                g[a].add(b)
+                g[b].add(a)
+            ps = list(projections(g))
+            c = 0
+            for a, b in it.product(ps, ps):
+                if list(map(len, a)) != list(map(len, b)):
+                    continue
+                for links in maps(a, b):
+                    assert len(links) == 24 == len(set(links))
+                    assert Counter(x for x, y in links) == Counter({v: 2 for v in range(n)})
+                    assert Counter(y for x, y in links) == Counter({v: 2 for v in range(n)})
+                    covered = set()
+                    for u, v in links:
+                        covered.add((u, v))
+                        covered.update((k, v) for k in g[u])
+                        covered.update((u, k) for k in g[v])
+                    assert len(covered) < 144
+                    c += 1
+            assert c == expected[rec["wheel_id"]], (c, expected[rec["wheel_id"]])
+            total += c
+            checked += 1
+            seen.add(rec["wheel_id"])
+    assert seen == set(expected) and len(seen) == checked == 101 and total == 236
+    print(
+        f"Задача (12,3,2,2). Число оснований {checked}, число допустимых совмещений {total}. Полных покрытий нет."
+    )
+
+
+if __name__ == "__main__":
+    main()

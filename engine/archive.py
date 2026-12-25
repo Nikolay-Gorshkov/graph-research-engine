@@ -203,7 +203,7 @@ def domain(db, t):
     if (
         t["kind"] != expected
         or t["stage"] != (1 if w == 1 else 2)
-        or type(ref) != int
+        or type(ref) is not int
         or ref < 0
         or t["version"] != __version__
     ):

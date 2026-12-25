@@ -76,7 +76,7 @@ def validate_config(options, starting=True):
         if cfg[key] not in choices:
             raise ValueError(f"Неизвестное значение {key}")
     for key in ("joint", "reuse", "affine", "implicit"):
-        if type(cfg[key]) != bool:
+        if type(cfg[key]) is not bool:
             raise ValueError("Ожидался логический параметр")
     for key, lo, hi in [
         ("threads", 1, os.cpu_count() or 1),
@@ -86,7 +86,7 @@ def validate_config(options, starting=True):
         ("steps", 0, 10**12),
         ("nodes", 0, 10**12),
     ]:
-        if type(cfg[key]) != int or not lo <= cfg[key] <= hi:
+        if type(cfg[key]) is not int or not lo <= cfg[key] <= hi:
             raise ValueError(f"{key} должен быть целым от {lo} до {hi}")
     for key, lo, hi in [
         ("seconds", 0.01, 315360000),

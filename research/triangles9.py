@@ -52,10 +52,7 @@ def canonical(chords):
 
 
 def triangles(edges):
-    return sum(
-        (a, b) in edges and (a, c) in edges and (b, c) in edges
-        for a, b, c in combinations(V, 3)
-    )
+    return sum((a, b) in edges and (a, c) in edges and (b, c) in edges for a, b, c in combinations(V, 3))
 
 
 def distances(n, edges):
@@ -90,9 +87,7 @@ def matchings(h, p=()):
         yield p
         return
     for y in V:
-        if y not in p and all(
-            (i, j) in h or (min(x, y), max(x, y)) in h for i, x in enumerate(p)
-        ):
+        if y not in p and all((i, j) in h or (min(x, y), max(x, y)) in h for i, x in enumerate(p)):
             yield from matchings(h, p + (y,))
 
 

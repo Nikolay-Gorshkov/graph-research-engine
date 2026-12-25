@@ -1,9 +1,12 @@
 """Отдельные поля серий для контроля чисел. Никаких входов из текста НИР."""
 
-import json, re, sys
+import json
+import re
+import sys
 from collections import Counter
 from math import comb
-from audit_nir import root, read, obj, key, index
+
+from audit_nir import key, obj, read, root
 
 
 def calc():
@@ -58,10 +61,7 @@ def calc():
     )
     seven = read("results/seven.csv")
     d["matrix"] = {
-        h: {
-            k: sum(int(v[k]) for v in seven if v["H"] == h)
-            for k in ["s" + str(i + 1) for i in range(7)]
-        }
+        h: {k: sum(int(v[k]) for v in seven if v["H"] == h) for k in ["s" + str(i + 1) for i in range(7)]}
         for h in "PQ"
     }
     d["order"] = {
@@ -95,7 +95,7 @@ def calc():
     return d
 
 
-if __name__ == "__main__":
+def main():
     d = calc()
     if "--export" in sys.argv:
         with (root / "fields_nir.json").open("x", encoding="utf-8") as f:
@@ -103,6 +103,8 @@ if __name__ == "__main__":
             f.write("\n")
     else:
         assert obj("fields_nir.json") == d
-    print(
-        "OK. Сводные поля заново вычислены из каталогов, исходных CSV и контрольных расчётов."
-    )
+    print("OK. Сводные поля заново вычислены из каталогов, исходных CSV и контрольных расчётов.")
+
+
+if __name__ == "__main__":
+    main()

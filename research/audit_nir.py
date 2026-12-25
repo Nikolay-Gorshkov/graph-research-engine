@@ -4,13 +4,13 @@ Python 3.11+, только стандартная библиотека. Путь
 """
 
 import csv
-from collections import Counter, defaultdict, deque
 import hashlib
-from itertools import combinations, permutations
 import json
+import sys
+from collections import Counter, defaultdict, deque
+from itertools import combinations, permutations
 from math import comb
 from pathlib import Path
-import sys
 
 if not __debug__:
     raise SystemExit("Запустите без -O")
@@ -55,9 +55,7 @@ def registry():
             old = init[task(u)]
             assert key(u) == key(old) and k == old["kind"]
             assert old["version"] == "0.1.1.dev0"
-            assert all(
-                u["GRE_" + x] == old[x] for x in ("lb", "ub", "proved", "complete")
-            )
+            assert all(u["GRE_" + x] == old[x] for x in ("lb", "ub", "proved", "complete"))
             assert int(old["lb"]) <= int(u["D"]) <= int(old["ub"])
             assert (old["proved"] == "1") == (old["lb"] == old["ub"])
         c = Counter(int(u["D"]) for u in rows)
@@ -68,7 +66,7 @@ def registry():
             extra=sum(u["GRE_proved"] == "0" for u in rows),
             full=sum(int(u["GRE_complete"]) for u in rows),
             moore=sum(u["lower"] == "Moore" for u in rows),
-            **{"d" + str(d): v for d, v in c.items()}
+            **{"d" + str(d): v for d, v in c.items()},
         )
     bykey = index(a, key)
     parents = defaultdict(list)
@@ -80,27 +78,17 @@ def registry():
         assert (u["attains_minimum"] == "1") == (u["D2_H"] == u["D2"])
         parents[key(u)].append(u)
     different = []
-    assert (
-        parents.keys()
-        == index(q, key).keys()
-        == {key(z) for z in a if z["kind"] == "Q"}
-    )
+    assert parents.keys() == index(q, key).keys() == {key(z) for z in a if z["kind"] == "Q"}
     for u in q:
         n, k, w, l = key(u)
         group = parents[key(u)]
-        assert (
-            len(group)
-            == len(index(group, lambda x: x["wheel_id"]))
-            == int(u["parents"])
-        )
+        assert len(group) == len(index(group, lambda x: x["wheel_id"])) == int(u["parents"])
         assert int(bykey[n, k, 1, 0]["GRE_full_count"]) == len(group)
         spectrum = Counter(x["D2_H"] for x in group)
         assert spectrum == json.loads(u["spectrum"])
         assert min(map(int, spectrum)) == int(u["D2"]) == int(bykey[key(u)]["D"])
         assert all(x["D2"] == u["D2"] for x in group)
-        assert spectrum[u["D2"]] == int(u["win"]) and len(group) - int(u["win"]) == int(
-            u["lose"]
-        )
+        assert spectrum[u["D2"]] == int(u["win"]) and len(group) - int(u["win"]) == int(u["lose"])
         if len(spectrum) > 1:
             different.append(
                 dict(
@@ -115,9 +103,7 @@ def registry():
                 )
             )
         if u["classes"]:
-            assert int(u["classes"]) == sum(
-                int(x["classes"]) for x in group if x["attains_minimum"] == "1"
-            )
+            assert int(u["classes"]) == sum(int(x["classes"]) for x in group if x["attains_minimum"] == "1")
         if w == 2 and l == 1:
             assert (int(u["D2"]) == 2) == (n <= 2 * k + 1)
     res["P"]["known"] = sum(bool(z["GRE_full_count"]) for z in a if z["kind"] == "P")
@@ -129,7 +115,7 @@ def registry():
         local=len(r),
         loc_init=sum(u["GRE_lower"] == u["GRE_upper"] for u in r),
         upper_order=max(key(u)[0] * key(u)[2] for u in q),
-        **{"w" + str(w): sum(key(u)[2] == w for u in q) for w in range(2, 6)}
+        **{"w" + str(w): sum(key(u)[2] == w for u in q) for w in range(2, 6)},
     )
     assert {key(u)[2] for u in q} == set(range(2, 6))
     res["diff"] = {"q" + str(i): row for i, row in enumerate(different, 1)}
@@ -140,13 +126,7 @@ def registry():
         for k in range(3, n)
         if (n * k) % 2 == 0
         and (
-            n <= 16
-            or 17 <= n <= 24
-            and k <= 6
-            or n >= 25
-            and k <= 4
-            or k == n - 1
-            and (n <= 22 or n == 32)
+            n <= 16 or 17 <= n <= 24 and k <= 6 or n >= 25 and k <= 4 or k == n - 1 and (n <= 22 or n == 32)
         )
     }
     assert domain == index(tests, lambda z: (int(z["N"]), int(z["K"]))).keys()
@@ -215,9 +195,7 @@ def levels(adj, start):
 
 
 def hist(adj):
-    return Counter(
-        j for x in range(len(adj)) for y, j in levels(adj, x).items() if y > x
-    )
+    return Counter(j for x in range(len(adj)) for y, j in levels(adj, x).items() if y > x)
 
 
 def cycle(n):
@@ -226,11 +204,7 @@ def cycle(n):
 
 def joined(n, edges, p):
     assert sorted(p) == list(range(n))
-    return (
-        edges
-        | {(n + i, n + j) for i, j in edges}
-        | {(i, n + x) for i, x in enumerate(p)}
-    )
+    return edges | {(n + i, n + j) for i, j in edges} | {(i, n + x) for i, x in enumerate(p)}
 
 
 def syms(n, edges):
@@ -272,9 +246,11 @@ def examples():
         )
     a = graph(14, cycle(14) | {E(i, (i + 5) % 14) for i in range(0, 14, 2)}, 3)
     assert max(hist(a)) == 3
-    assert [
-        sorted(i for i, j in levels(a, 0).items() if j == t) for t in range(1, 4)
-    ] == [[1, 5, 13], [2, 4, 6, 8, 10, 12], [3, 7, 9, 11]]
+    assert [sorted(i for i, j in levels(a, 0).items() if j == t) for t in range(1, 4)] == [
+        [1, 5, 13],
+        [2, 4, 6, 8, 10, 12],
+        [3, 7, 9, 11],
+    ]
     a = graph(
         12,
         cycle(12)
@@ -298,9 +274,7 @@ def examples():
     for (u, v), outside in zip(
         [(2, 2), (3, 3), (4, 4), (5, 5), (2, 4)], [[5, 6, 7], [5, 7], [6], [3, 9], [6]]
     ):
-        g = graph(
-            12, cycle(12) | {E(i, (i + (u, v)[i % 2]) % 12) for i in range(12)}, 4
-        )
+        g = graph(12, cycle(12) | {E(i, (i + (u, v)[i % 2]) % 12) for i in range(12)}, 4)
         assert sorted(i for i, j in levels(g, 0).items() if j > 2) == outside
 
     def wheel20(u, v):
@@ -353,15 +327,9 @@ def examples():
         assert all(x // 6 != y // 6 for x, y in z["F2"])
         adj = graph(6 * w, edges | {E(*p) for p in z["F2"]}, 4)
         counts = hist(adj)
-        assert (
-            max(counts) == z["D"]
-            and [counts[t] for t in range(1, z["D"] + 1)] == z["distances"]
-        )
+        assert max(counts) == z["D"] and [counts[t] for t in range(1, z["D"] + 1)] == z["distances"]
         if name == "P4":
-            assert all(
-                Counter(levels(adj, i).values()) == {0: 1, 1: 4, 2: 8, 3: 11}
-                for i in range(24)
-            )
+            assert all(Counter(levels(adj, i).values()) == {0: 1, 1: 4, 2: 8, 3: 11} for i in range(24))
         d[name] = dict(w=w, D=z["D"], **{"d" + str(i): v for i, v in counts.items()})
     assert len(family) == 12
     seven = read("results/seven.csv")
@@ -382,19 +350,11 @@ def construction():
         blocks = []
         for j in range(size):
             if n % 2:
-                B = {
-                    E(x, y)
-                    for x, y in combinations(range(v), 2)
-                    if (x + y - 2 * j) % v in (0, v - 1)
-                }
+                B = {E(x, y) for x, y in combinations(range(v), 2) if (x + y - 2 * j) % v in (0, v - 1)}
                 B |= {(j, v), (j + v // 2, v)}
                 assert max(hist(graph(n, B, 2))) == n // 2
             else:
-                B = {
-                    E(x, y)
-                    for x, y in combinations(range(v), 2)
-                    if (x + y - 2 * j) % v == 0
-                }
+                B = {E(x, y) for x, y in combinations(range(v), 2) if (x + y - 2 * j) % v == 0}
                 B.add((j, v))
                 graph(n, B, 1)
             blocks.append(B)
@@ -404,23 +364,22 @@ def construction():
                 continue
             r = v - k
             j = r // 2 if n % 2 else r
-            shift = lambda x: v if x == v else (x + j) % v
+
+            def shift(x):
+                return v if x == v else (x + j) % v
+
             H = set.union(*blocks[j:])
             if not n % 2:
                 assert max(hist(graph(n, blocks[j] | blocks[j + 1], 2))) == n // 2
             g = graph(n, H, k)
-            assert all(
-                g[x] & g[y] and E(shift(x), shift(y)) in H for x, y in pairs(n) - H
-            )
+            assert all(g[x] & g[y] and E(shift(x), shift(y)) in H for x, y in pairs(n) - H)
             total += 1
     return dict(nmax=64, instances=total)
 
 
 def run():
     for name, record in obj("origin.json").items():
-        assert (
-            hashlib.sha256((root / name).read_bytes()).hexdigest() == record["sha256"]
-        ), name
+        assert hashlib.sha256((root / name).read_bytes()).hexdigest() == record["sha256"], name
     res = registry()
     res.update(examples())
     res["construction"] = construction()

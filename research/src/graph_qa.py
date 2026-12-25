@@ -11,7 +11,6 @@ from pathlib import Path
 
 base = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(base))
-from qa.graphqa.validate import audit
 
 
 def series():
@@ -32,6 +31,8 @@ def series():
 
 
 def main():
+    from qa.graphqa.validate import audit
+
     if not __debug__:
         raise SystemExit("Запустите без -O")
     records = []

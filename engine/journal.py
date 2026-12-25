@@ -21,34 +21,41 @@ CREATE TABLE IF NOT EXISTS revisions(
 CREATE INDEX IF NOT EXISTS publication_order ON graphs(task,id);
 CREATE TABLE IF NOT EXISTS unsealed(task INTEGER PRIMARY KEY);
 """
-# Маркер живёт в той же транзакции, что и запись, и переживает аварийный выход.
-# UPDATE/DELETE ранее опубликованных графов и колёс не входят в протокол добавления.
-for table in (
-    "tasks",
-    "graphs",
-    "branches",
-    "checkpoints",
-    "artifacts",
-    "partitions",
-    "revisions",
-    "wheels",
-):
-    for event in ("INSERT", "UPDATE", "DELETE"):
-        if event == "INSERT" and table == "wheels":
-            continue
-        key = "id" if table == "tasks" else "task"
-        before = event == "DELETE"
-        ref = "OLD" if before else "NEW"
-        col = f"{ref}.{key}" if table != "wheels" else "0"
-        if event != "INSERT" and table in ("wheels", "graphs"):
-            col = "0"
-        marker = f"INSERT INTO unsealed VALUES({col}) ON CONFLICT DO NOTHING;"
-        if event == "UPDATE" and col != "0":
-            marker += f"INSERT INTO unsealed VALUES(OLD.{key}) ON CONFLICT DO NOTHING;"
-        SCHEMA += f"""CREATE TRIGGER IF NOT EXISTS mark_{table}_{event}
-         AFTER {event} ON {table} BEGIN {marker} END;
-        """
 
+
+def _triggers():
+    statements = []
+    # Маркер живёт в той же транзакции, что и запись, и переживает аварийный выход.
+    # UPDATE/DELETE ранее опубликованных графов и колёс не входят в протокол добавления.
+    for table in (
+        "tasks",
+        "graphs",
+        "branches",
+        "checkpoints",
+        "artifacts",
+        "partitions",
+        "revisions",
+        "wheels",
+    ):
+        for event in ("INSERT", "UPDATE", "DELETE"):
+            if event == "INSERT" and table == "wheels":
+                continue
+            key = "id" if table == "tasks" else "task"
+            before = event == "DELETE"
+            ref = "OLD" if before else "NEW"
+            col = f"{ref}.{key}" if table != "wheels" else "0"
+            if event != "INSERT" and table in ("wheels", "graphs"):
+                col = "0"
+            marker = f"INSERT INTO unsealed VALUES({col}) ON CONFLICT DO NOTHING;"
+            if event == "UPDATE" and col != "0":
+                marker += f"INSERT INTO unsealed VALUES(OLD.{key}) ON CONFLICT DO NOTHING;"
+            statements.append(f"""CREATE TRIGGER IF NOT EXISTS mark_{table}_{event}
+             AFTER {event} ON {table} BEGIN {marker} END;
+            """)
+    return "".join(statements)
+
+
+SCHEMA += _triggers()
 _current = ContextVar("publication", default=None)
 
 

@@ -3,11 +3,15 @@
 Без ключей сверяются все поля сохранённого протокола. Для общей теоремы нужен текст доказательства.
 """
 
-from itertools import combinations, permutations
+import csv
+import json
+import math
+import sys
 from collections import Counter
+from itertools import combinations, permutations
 from pathlib import Path
-import csv, json, sys, math
-from families import add, regular, diameter, dist
+
+from families import add, diameter, dist, regular
 
 ROOT = Path(__file__).resolve().parent
 
@@ -66,13 +70,7 @@ def copies():
                     continue
                 edges += check_copies(p, b, q)
                 tests += 1
-                counts[
-                    (
-                        "q1"
-                        if q == 1
-                        else "even" if q % 2 == 0 else "podd" if p % 2 else "peven"
-                    )
-                ] += 1
+                counts[("q1" if q == 1 else "even" if q % 2 == 0 else "podd" if p % 2 else "peven")] += 1
     assert len(counts) == 4
     return {"tested": tests, "external_edges": edges, "branches": dict(counts)}
 
@@ -112,9 +110,7 @@ def wheels():
                     direct[y] += num
                 updated = [sum(top[y] for y in g[x]) for x in range(n)]
                 if j >= 2:
-                    updated = [
-                        v - (k if j == 2 else k - 1) * a for v, a in zip(updated, prev)
-                    ]
+                    updated = [v - (k if j == 2 else k - 1) * a for v, a in zip(updated, prev)]
                 assert updated == direct
                 assert sum(updated) == k * (k - 1) ** (j - 1)
                 total = [s + v for s, v in zip(total, updated)]
@@ -140,10 +136,7 @@ def prisms():
         good = set()
         diam = Counter()
         for perm in permutations(range(n)):
-            matches = all(
-                y in base[x] or perm[x] in base[perm[y]]
-                for x, y in combinations(range(n), 2)
-            )
+            matches = all(y in base[x] or perm[x] in base[perm[y]] for x, y in combinations(range(n), 2))
             g = [{v + shift for v in row} for shift in [0, n] for row in base]
             for i, j in enumerate(perm):
                 add(g, i, j + n)
@@ -153,13 +146,14 @@ def prisms():
             diam[d] += 1
             if matches:
                 good.add(perm)
-        inv = lambda p: tuple(p.index(i) for i in range(n))
+
+        def inv(p):
+            return tuple(p.index(i) for i in range(n))
+
         assert {inv(p) for p in good} == good
         cycles = {
             frozenset(
-                (min(p[x], p[y]), max(p[x], p[y]))
-                for x, y in combinations(range(n), 2)
-                if y not in base[x]
+                (min(p[x], p[y]), max(p[x], p[y])) for x, y in combinations(range(n), 2) if y not in base[x]
             )
             for p in good
         }
@@ -189,7 +183,10 @@ def controls():
     pi = {min(x, y): max(x, y) % n for x, y in p2["F2"]}
     mapped = [tuple(sorted([pi[x], pi[y]])) for x, y in sorted(missing)]
     assert len(mapped) == len(set(mapped)) == 6 and not (set(mapped) & missing)
-    fields = lambda v: {f"v{i}": x for i, x in enumerate(v)}
+
+    def fields(v):
+        return {f"v{i}": x for i, x in enumerate(v)}
+
     matrix = {f"r{a}": {} for a in range(7)}
     for x, y in result["Q7"]["F2"]:
         a, z = divmod(x, n)
@@ -222,9 +219,7 @@ def counters():
     sizes = {
         (int(z["n"]), int(z["k"])): int(z["GRE_full_count"])
         for z in atlas
-        if (int(z["n"]), int(z["k"])) in pairs
-        and z["kind"] == "P"
-        and int(z["GRE_complete"]) == 1
+        if (int(z["n"]), int(z["k"])) in pairs and z["kind"] == "P" and int(z["GRE_complete"]) == 1
     }
     assert set(sizes) == pairs
     assert all(sizes[int(z["n"]), int(z["k"])] == int(z["parents"]) for z in q)
@@ -292,7 +287,7 @@ def counters():
     )
 
 
-if __name__ == "__main__":
+def main():
     if not __debug__:
         raise SystemExit("Уберите -O")
     data = dict(
@@ -308,3 +303,7 @@ if __name__ == "__main__":
         assert data == json.loads((ROOT / "results/structure.json").read_text())
         print("Сверены квоты, маршруты, перестановки и границы.")
         print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

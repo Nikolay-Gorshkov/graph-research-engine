@@ -30,7 +30,7 @@ def parse():
     r.add_argument("--config", type=Path, help="Настройки JSON")
     for key, value in planner.DEFAULTS.items():
         name = "--" + key.replace("_", "-")
-        if type(value) == bool:
+        if type(value) is bool:
             r.add_argument(name, action=argparse.BooleanOptionalAction, default=None)
         else:
             r.add_argument(

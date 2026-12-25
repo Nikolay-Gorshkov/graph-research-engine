@@ -26,9 +26,6 @@ def parse():
     )
     cli.add_argument("--version", action="version", version=__version__)
     commands = cli.add_subparsers(dest="command", required=True)
-    s = commands.add_parser("serve", help="Локальная панель")
-    s.add_argument("--port", type=int, default=8765)
-    s.add_argument("--open", action="store_true")
     r = commands.add_parser("run", help="Вычислительная сессия")
     r.add_argument("--config", type=Path, help="Настройки JSON")
     for key, value in planner.DEFAULTS.items():
@@ -52,7 +49,14 @@ def parse():
     s.add_argument("--offset", type=int, default=0)
     s.add_argument("--all", action="store_true")
     for cmd in ("graph", "export", "verify"):
-        c = commands.add_parser(cmd)
+        c = commands.add_parser(
+            cmd,
+            help={
+                "graph": "Показать представителя",
+                "export": "Выгрузить таблицу или граф",
+                "verify": "Проверить реестр",
+            }[cmd],
+        )
         c.add_argument("--id", type=int, required=cmd == "graph")
         c.add_argument("--index", type=int, default=0)
         if cmd in ("graph", "export"):
@@ -73,14 +77,14 @@ def parse():
     c = commands.add_parser("import", help="Верификация и добавление представителя")
     c.add_argument("file", type=Path)
     c.add_argument("--format", choices=("graph6", "sparse6", "json"), required=True)
-    commands.add_parser("analyze").add_argument("file", type=Path)
-    c = commands.add_parser("map", help="Интерактивная карта из Parquet")
+    commands.add_parser("analyze", help="Сводка по таблице Parquet").add_argument("file", type=Path)
+    c = commands.add_parser("map", help="Сгруппировать задачи P и Q из Parquet в JSON")
     c.add_argument("file", type=Path)
     c.add_argument("output", type=Path)
     commands.add_parser("migrate", help="Проверка v1 без записи либо перенос в новый каталог").add_argument(
         "--dest", type=Path
     )
-    commands.add_parser("backup").add_argument("dest", type=Path)
+    commands.add_parser("backup", help="Сохранить копию реестра").add_argument("dest", type=Path)
     commands.add_parser("rules", help="Реестр правил")
     c = commands.add_parser("sat", help="Поиск контрпримера для порога")
     for key, default in dict(n=None, k=None, w=1, l=0, cap=2, target=2, ms=1000, conflicts=20000).items():
@@ -151,11 +155,6 @@ def run(args):
 def main():
     a = parse()
     cmd = a.command
-    if cmd == "serve":
-        from .server import serve
-
-        signal.signal(signal.SIGTERM, signal.default_int_handler)
-        return serve(a.root, a.port, a.open)
     if cmd in ("run", "resume"):
         return run(a)
     if cmd == "rules":
@@ -200,9 +199,9 @@ def main():
 
         return output(dict(id=audit.ingest(a.root, export.read(a.file.read_bytes(), a.format))))
     if cmd == "map":
-        from .analysis import html_map
+        from .analysis import export_map
 
-        html_map(a.file, a.output)
+        export_map(a.file, a.output)
         return print(a.output)
     if cmd == "analyze":
         from . import export

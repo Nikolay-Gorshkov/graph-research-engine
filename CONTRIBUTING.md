@@ -15,10 +15,6 @@ CMake 3.20 or newer, and a C++23 compiler available.
 .venv/bin/python -m pytest -q
 ```
 
-The browser test uses Playwright from `scratch/ui-venv` and the Chromium
-executable specified by `GRE_TEST_BROWSER`. Treat a skipped test as a gap in
-coverage and record it in the change description.
-
 For the archived results, use Python 3.11 or newer with assertions enabled.
 The full suite also needs a C++20 compiler available as `c++`.
 

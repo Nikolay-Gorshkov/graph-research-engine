@@ -74,7 +74,7 @@ python3 -B research/triangles9.py
 .venv/bin/python -m pytest -q
 ```
 
-Сценарий создаст окружение `.venv`, установит версии библиотек из [requirements.lock](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/requirements.lock) и соберёт нативный модуль. Для необязательного браузерного теста установите Playwright в отдельное окружение `scratch/ui-venv` и укажите полный путь к исполняемому файлу Chromium в `GRE_TEST_BROWSER`.
+Сценарий создаст окружение `.venv`, установит версии библиотек из [requirements.lock](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/requirements.lock) и соберёт нативный модуль.
 
 Для расчёта с параметрами рисунка используйте отдельную базу `scratch/demo`. Без параметра `--root` приложение хранит рабочую базу в `data/`.
 
@@ -87,18 +87,18 @@ python3 -B research/triangles9.py
 
 В чистой базе для этого примера получаются два оптимальных основания. Для одного из них минимальный диаметр соединения равен двум, для другого — трём. В строке Q границы `lb` и `ub` совпадают и равны 2, а поле `classes` содержит 21. Это число классов оптимальных соединений при принятом в программе отношении эквивалентности.
 
-[Локальная панель](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/ui.md) открывается командой `./gre --root scratch/demo serve --open`. На macOS для запуска с базой по умолчанию можно открыть [Запустить.command](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/%D0%97%D0%B0%D0%BF%D1%83%D1%81%D1%82%D0%B8%D1%82%D1%8C.command). Не запускайте одновременно два процесса записи в одну базу.
+Не запускайте одновременно два процесса записи в одну базу.
 
 ### Выгрузка и просмотр
 
-В чистой базе после примера выше задача Q получает номер 2. В существующей базе посмотрите `id` в выводе `list`. Классы в CLI и API нумеруются с нуля.
+В чистой базе после примера выше задача Q получает номер 2. В существующей базе посмотрите `id` в выводе `list`. Классы в программе нумеруются с нуля.
 
 ```sh
 ./gre --root scratch/demo graph --id 2 --index 0 --advanced
 ./gre --root scratch/demo export scratch/example.graph6 --id 2 --format graph6
 ./gre --root scratch/demo export scratch/table.parquet --format parquet
 ./gre analyze scratch/table.parquet
-./gre map scratch/table.parquet scratch/map.html
+./gre map scratch/table.parquet scratch/map.json
 ```
 
 ### Примеры серий
@@ -137,8 +137,7 @@ python3 -B research/triangles9.py
 ## Состав проекта
 
 - [Сборка, тестирование и генерация справочника C++](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/CONTRIBUTING.md)
-- [Локальная панель](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/ui.md)
-- [Архитектура, статусы и API](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/contracts.md)
+- [Архитектура, статусы и команды](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/contracts.md)
 - [Точный поиск, симметрия и счёт](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/exact.md)
 - [Конструкции, перестройки и расчёт расстояний](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/search.md)
 - [SAT и проверка свидетельств](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/sat.md)
@@ -148,4 +147,4 @@ python3 -B research/triangles9.py
 
 ## Совместимость
 
-Протокол баз и сохранённых сессий остаётся `0.1.1.dev0`. В активном режиме панель может получать сводку и страницу результатов вместе. При чтении каталога спицевых колёс проверенные показатели повторно используются в пределах одной проверки. [Условия совместимости и формат совместного запроса](https://github.com/Nikolay-Gorshkov/graph-research-engine/blob/main/docs/contracts.md) описывают область действия обоих изменений. Настройки размера пакета и числа узлов по умолчанию сохранены.
+Для баз и сохранённых сессий используется протокол `0.1.1.dev0`. Данные о совместимости и проверке снимка приведены в [описании хранилища](docs/storage.md).

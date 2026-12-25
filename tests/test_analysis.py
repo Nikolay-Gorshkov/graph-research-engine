@@ -1,10 +1,6 @@
-"""Экспорт реального снимка из временной базы и проверка автономной карты."""
+"""Экспорт реального снимка из временной базы и проверка группировки P и Q."""
 
 import json
-import os
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -35,7 +31,7 @@ def snapshot(tmp_path):
                         (
                             l,
                             int(n == 4),
-                            "Проверка </script><script>window.injected=true</script>",
+                            "Проверка «Q»",
                             q["id"],
                         ),
                     )
@@ -47,24 +43,25 @@ def snapshot(tmp_path):
     return source
 
 
-def data(html):
-    return json.loads(html.split('id="data">', 1)[1].split("</script>", 1)[0])
-
-
-def test_html_map(snapshot, tmp_path):
-    target = tmp_path / "subdir" / "map.html"
-    assert analysis.html_map(snapshot, target) == target
-    html = target.read_text(encoding="utf-8")
-    assert "EXCLUDED_R" not in html and "</script><script>window.injected" not in html
-    assert "https://" not in html and "http://" not in html
-    parsed = data(html)
+def test_export_map(snapshot, tmp_path):
+    target = tmp_path / "subdir" / "map.json"
+    assert analysis.export_map(snapshot, target) == target
+    parsed = json.loads(target.read_text(encoding="utf-8"))
+    assert "EXCLUDED_R" not in parsed["methods"]
+    assert "Проверка «Q»" in parsed["methods"]
     assert [(w, l) for w, l, _ in parsed["layers"]] == [(1, 0), (2, 1), (2, 2), (3, 2)]
     assert parsed["layers"][0][2][0][5] == str(10**25 + 3)
     assert parsed["layers"][0][2][-1][3] is None
     assert parsed["layers"][1][2][0][4] & 4
+
+
+def test_protect_source(snapshot, tmp_path):
     before = snapshot.read_bytes()
-    with pytest.raises(ValueError):
-        analysis.html_map(snapshot, snapshot)
+    alias = tmp_path / "alias.json"
+    alias.hardlink_to(snapshot)
+    for target in (snapshot, alias, tmp_path / "out.parquet"):
+        with pytest.raises(ValueError):
+            analysis.export_map(snapshot, target)
     assert snapshot.read_bytes() == before
 
 
@@ -72,57 +69,18 @@ def test_empty(tmp_path):
     file = tmp_path / "empty.parquet"
     with archive.writer(tmp_path) as db:
         file.write_bytes(export.table(db, "parquet"))
-    html = analysis.html_map(file, tmp_path / "empty.html").read_text(encoding="utf-8")
-    assert data(html)["layers"] == []
+    path = analysis.export_map(file, tmp_path / "map.json")
+    assert json.loads(path.read_text(encoding="utf-8"))["layers"] == []
 
 
-_BROWSER = r"""
-from playwright.sync_api import sync_playwright
-import os, sys
-with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=os.environ['GRE_TEST_BROWSER'], headless=True)
-    page = browser.new_page(viewport={'width': 1170, 'height': 850})
-    errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.on('request', lambda request: errors.append(request.url) if not request.url.startswith('file:') else None)
-    page.goto(sys.argv[1])
-    assert not errors, errors
-    assert page.locator('#P').get_attribute('aria-pressed') == 'true'
-    assert page.locator('#classes').inner_text() == str(10**25+3)
-    assert page.locator('#catalog').inner_text() == 'Неполный'
-    assert page.locator('#w').is_disabled()
-    if 'GRE_MAP_SCREEN' in os.environ:
-        page.screenshot(path=os.environ['GRE_MAP_SCREEN'])
-    page.locator('#Q').click()
-    assert page.locator('#w').input_value() == '2'
-    assert page.locator('#l').input_value() == '1'
-    assert page.locator('#upperLabel').inner_text() == 'Условная оценка'
-    assert page.locator('#tile0.hatched').count() == 1
-    page.select_option('#mode', 'gap')
-    assert page.locator('#gap').inner_text() == '1 (условно)'
-    page.select_option('#l', '2')
-    assert page.locator('#gap').inner_text() == '2 (условно)'
-    page.locator('#tile1').click()
-    assert page.locator('#point').inner_text() != 'N = 4 · K = 3'
-    assert page.locator('#gap').inner_text() == '2'
-    assert not page.evaluate('Boolean(window.injected)')
-    page.select_option('#w', '3')
-    assert page.locator('#l').is_disabled()
-    assert page.locator('#l').input_value() == '2'
-    page.set_viewport_size({'width': 380, 'height': 760})
-    page.locator('#P').click()
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    assert not errors, errors
-    browser.close()
-"""
+def test_duplicate_point(snapshot, tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
-
-@pytest.mark.skipif(not os.environ.get("GRE_TEST_BROWSER"), reason="Нужен локальный Chromium")
-def test_map_in_browser(snapshot, tmp_path):
-    html = analysis.html_map(snapshot, tmp_path / "map.html")
-    interpreter = Path(__file__).resolve().parents[1] / "scratch/ui-venv/bin/python"
-    subprocess.run(
-        [str(interpreter) if interpreter.is_file() else sys.executable, "-c", _BROWSER, html.as_uri()],
-        check=True,
-        timeout=30,
-    )
+    source = pq.read_table(snapshot)
+    pq.write_table(pa.concat_tables([source, source]), snapshot)
+    dest = tmp_path / "before.json"
+    dest.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="повторяется точка"):
+        analysis.export_map(snapshot, dest)
+    assert dest.read_text(encoding="utf-8") == "{}"

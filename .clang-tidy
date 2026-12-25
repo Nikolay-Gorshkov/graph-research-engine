@@ -1,0 +1,14 @@
+---
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  cppcoreguidelines-*
+WarningsAsErrors: ''
+HeaderFilterRegex: '(^|/)(cpp|research/src)/[^/]+\.(h|hh|hpp|hxx|inc|ipp|inl|tpp)$'
+SystemHeaders: false
+FormatStyle: none
+...

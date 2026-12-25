@@ -1,0 +1,31 @@
+---
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+PointerAlignment: Left
+ReferenceAlignment: Left
+DerivePointerAlignment: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AccessModifierOffset: -4
+NamespaceIndentation: None
+MaxEmptyLinesToKeep: 1
+SortIncludes: Never
+IncludeBlocks: Preserve
+SortUsingDeclarations: Never
+IndentPPDirectives: None
+SkipMacroDefinitionBody: true
+ReflowComments: false
+BreakStringLiterals: false
+FixNamespaceComments: false
+QualifierAlignment: Leave
+InsertBraces: false
+InsertTrailingCommas: None
+RemoveBracesLLVM: false
+RemoveParentheses: Leave
+RemoveSemicolon: false
+...

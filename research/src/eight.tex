@@ -1,0 +1,28 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[russian]{babel}
+\usepackage{PTSerif,PTSans}
+\definecolor{blueedge}{HTML}{2054A5}
+\definecolor{orangeedge}{HTML}{C64F0F}
+\begin{document}
+\begin{tikzpicture}[vertex/.style={draw=black!57,line width=.6pt,circle,fill=white,inner sep=0pt,minimum size=6.3mm,font=\sffamily\large},pathend/.style={draw=black,line width=1.05pt,fill=black!4},line cap=round]
+\foreach \w/\x in {p/0,q/8.2}{
+  \begin{scope}[xshift=\x cm]
+    \foreach \i in {0,...,7}{\coordinate (\w\i) at (45*\i:2.22);}
+    \foreach \i [evaluate=\i as \j using {int(mod(\i+1,8))}] in {0,...,7}
+       {\draw[blueedge,line width=1.1pt] (\w\i)--(\w\j);}
+  \end{scope}}
+\foreach \a/\b in {0/2,1/3,4/6,5/7}{\draw[orangeedge,line width=1.1pt] (p\a)--(p\b);}
+\foreach \a/\b in {0/4,1/5,2/6,3/7}{\draw[orangeedge,line width=1.1pt] (q\a)--(q\b);}
+\draw[orangeedge,line width=2.7pt] (p1)--(p3);
+\draw[blueedge,line width=2.7pt] (p3)--(p4)--(p5);
+\draw[orangeedge,line width=2.7pt] (q1)--(q5);
+\foreach \w in {p,q}{
+  \foreach \i in {0,2,3,4,6,7}{\node[vertex] at (\w\i) {\i};}
+  \foreach \i in {1,5}{\node[vertex,pathend] at (\w\i) {\bfseries \i};}
+}
+\node[font=\sffamily\large] at (0,-2.97){а) Три шага};
+\node[font=\sffamily\large] at (8.2,-2.97){б) Один шаг};
+\end{tikzpicture}
+\end{document}

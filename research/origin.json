@@ -1,0 +1,50 @@
+{
+  "inputs/Q.csv": {
+    "path": "inputs/Q.csv",
+    "sha256": "45e72b315fd3bf4c64e65a24c5e1ec629dcc5d1244a0cc08d50758ed1da78810"
+  },
+  "inputs/R.csv": {
+    "path": "inputs/R.csv",
+    "sha256": "ab4bbe2d6a998be27596259232567bd131a07f523a434892f882f72f46780c5c"
+  },
+  "inputs/R_edges.jsonl.gz": {
+    "path": "inputs/R_edges.jsonl.gz",
+    "sha256": "4a54eadd4780ef14023ad5c25147eabc4670aee122b1dad26b879b325231fd83"
+  },
+  "inputs/atlas.csv": {
+    "path": "inputs/atlas.csv",
+    "sha256": "cd314beb99987c6a1b934e8f43f4ebbeca2302d54fa76f1e4c0eba37e91c41fc"
+  },
+  "inputs/changes.json": {
+    "path": "inputs/changes.json",
+    "sha256": "3661448c4e0f7af2f22822c5c89c8c28fa4108a1d64a64147d2ac12b9b6dcc18"
+  },
+  "inputs/lower.csv": {
+    "path": "inputs/lower.csv",
+    "sha256": "6f61f77e1981856d6c136cf25168ee4101c2131ca4267cbbe5dbb289f2518299"
+  },
+  "inputs/p_examples.json": {
+    "path": "inputs/p_examples.json",
+    "sha256": "6901bb859df2e97b18097603fd07e40dabe14143ffa7df652e81d0055c91d357"
+  },
+  "inputs/p_tests.csv": {
+    "path": "inputs/p_tests.csv",
+    "sha256": "74abb9c7e09b921305895489692abd44afe59147a504ec7d860aa22b550abff8"
+  },
+  "inputs/seven.json": {
+    "path": "inputs/seven.json",
+    "sha256": "1b7336126efbac9eb171bd258dbde808aab541c5661fc0146242d3fdf444149d"
+  },
+  "inputs/transitions.csv": {
+    "path": "inputs/transitions.csv",
+    "sha256": "b54e9849d472667abfb05ce4be3db1e60b3d9db0aaf460cb08e94fde922a9c84"
+  },
+  "inputs/witness357.jsonl": {
+    "path": "inputs/witness357.jsonl",
+    "sha256": "d86f264b171af68d4c1cd8b9bd7b802e5f2252d31b64a869a3524c395127da1c"
+  },
+  "src/antipode_rows.cpp": {
+    "path": "src/antipode_rows.cpp",
+    "sha256": "42971ab221d7798e7134578bbb0ac4a6a1069890f61f878718f205079b8ce78d"
+  }
+}

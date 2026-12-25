@@ -1,0 +1,4 @@
+{"n":18,"row_options":91,"feasible":true,"nodes":988,"trials":1809,"over_budget":69,"empty_or_minimum":753,"rows":[131598,17541,2091,36885,74792,16724,165024,69954,135840,50433,2642,78852,10632,153616,41506,82504,166032,74049]}
+{"n":20,"row_options":120,"feasible":true,"nodes":43299,"trials":88668,"over_budget":3500,"empty_or_minimum":41870,"rows":[525410,149509,37002,271380,151592,33105,73889,131908,264864,542080,68105,70914,534548,282696,41490,606244,166976,327826,663816,299521]}
+{"n":22,"row_options":153,"feasible":false,"nodes":23414,"trials":70533,"over_budget":3069,"empty_or_minimum":44051,"rows":[]}
+{"n":24,"row_options":190,"feasible":false,"nodes":361,"trials":2802,"over_budget":0,"empty_or_minimum":2442,"rows":[]}

@@ -1,0 +1,257 @@
+"""Консольный запуск и обслуживание архива."""
+
+import argparse
+import json
+import signal
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+
+from . import __version__, archive, codec, planner, report, verify
+from .control import Controller
+
+
+def output(data):
+    print(json.dumps(data, ensure_ascii=False, indent=2), flush=True)
+
+
+def parse():
+    cli = argparse.ArgumentParser(prog="gre", description="Минимизация диаметра колёс и цилиндров")
+    cli.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "data",
+        help="Отдельный каталог реестра, состояний и отчётов",
+    )
+    cli.add_argument("--version", action="version", version=__version__)
+    commands = cli.add_subparsers(dest="command", required=True)
+    s = commands.add_parser("serve", help="Локальная панель")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--open", action="store_true")
+    r = commands.add_parser("run", help="Вычислительная сессия")
+    r.add_argument("--config", type=Path, help="Настройки JSON")
+    for key, value in planner.DEFAULTS.items():
+        name = "--" + key.replace("_", "-")
+        if type(value) == bool:
+            r.add_argument(name, action=argparse.BooleanOptionalAction, default=None)
+        else:
+            r.add_argument(
+                name,
+                type=float
+                if key in ("cpu", "seconds", "ram_gb", "storage_gb", "min_free_gb", "checkpoint", "refresh")
+                else type(value),
+                help=f"Стандартное значение {value}",
+            )
+    commands.add_parser("resume", help="Продолжение последней сессии")
+    commands.add_parser("status", help="Состояние реестра")
+    s = commands.add_parser("list", help="Задачи и границы")
+    for key in ("n", "k", "w", "l", "stage", "kind", "ref", "id", "parent", "proof"):
+        s.add_argument("--" + key)
+    s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--offset", type=int, default=0)
+    s.add_argument("--all", action="store_true")
+    for cmd in ("graph", "export", "verify"):
+        c = commands.add_parser(cmd)
+        c.add_argument("--id", type=int, required=cmd == "graph")
+        c.add_argument("--index", type=int, default=0)
+        if cmd in ("graph", "export"):
+            c.add_argument("--class-key", help="Проверить идентичность выбранного представителя")
+        if cmd == "verify":
+            c.add_argument(
+                "--replay",
+                action="store_true",
+                help="Дополнительно повторить малые DFS без контрольных точек",
+            )
+        if cmd == "graph":
+            c.add_argument("--advanced", action="store_true")
+        if cmd == "export":
+            c.add_argument("file", type=Path)
+            c.add_argument(
+                "--format", choices=("csv", "parquet", "graph6", "sparse6", "json"), required=True
+            )
+    c = commands.add_parser("import", help="Верификация и добавление представителя")
+    c.add_argument("file", type=Path)
+    c.add_argument("--format", choices=("graph6", "sparse6", "json"), required=True)
+    commands.add_parser("analyze").add_argument("file", type=Path)
+    c = commands.add_parser("map", help="Интерактивная карта из Parquet")
+    c.add_argument("file", type=Path)
+    c.add_argument("output", type=Path)
+    commands.add_parser("migrate", help="Проверка v1 без записи либо перенос в новый каталог").add_argument(
+        "--dest", type=Path
+    )
+    commands.add_parser("backup").add_argument("dest", type=Path)
+    commands.add_parser("rules", help="Реестр правил")
+    c = commands.add_parser("sat", help="Поиск контрпримера для порога")
+    for key, default in dict(n=None, k=None, w=1, l=0, cap=2, target=2, ms=1000, conflicts=20000).items():
+        c.add_argument("--" + key, type=int, required=default is None, default=default)
+    c.add_argument("--fixed")
+    c.add_argument("--save", type=Path)
+    commands.add_parser("replay", help="Перепроверка SAT").add_argument("file", type=Path)
+    c = commands.add_parser("implicit", help="Доступ к неявному каталогу K=N−1 W=2 L=1")
+    c.add_argument("n", type=int)
+    c.add_argument("--start", type=int, default=0)
+    c.add_argument("--l", type=int, default=1)
+    c.add_argument("--count", type=int, default=1)
+    c.add_argument("--rank", type=Path, help="JSON представителя для вычисления номера")
+    return cli.parse_args()
+
+
+def run(args):
+    control = Controller(args.root)
+    interrupted = False
+
+    def request_stop(*_):
+        # На CPython 3.12 исключение внутри join может скрыть ещё работающий поток.
+        nonlocal interrupted
+        interrupted = True
+
+    previous = {sig: signal.signal(sig, request_stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        if args.command == "resume":
+            control.start(resume=True)
+        else:
+            cfg = json.loads(args.config.read_text()) if args.config else {}
+            cfg.update({k: v for k, v in vars(args).items() if k in planner.DEFAULTS and v is not None})
+            control.start(cfg)
+        print(f"Сессия №{control.sid} · {args.root.resolve()}", flush=True)
+        while control.live():
+            deadline = time.monotonic() + max(0.25, control.config["refresh"])
+            while control.live() and not interrupted and (delay := deadline - time.monotonic()) > 0:
+                control.wait(min(0.05, delay))
+            if interrupted:
+                print("Сохранение текущего пакета…")
+                break
+            if control.live():
+                s = control.snapshot()
+                print(
+                    f"{s['elapsed']:.1f} с · {s['speed']:.0f} кандидатов/с · доказано {s['total']['proved']} из {s['total']['tasks']}",
+                    flush=True,
+                )
+    finally:
+        try:
+            control.close()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+    if control.status == "failed":
+        raise RuntimeError(control.message)
+    s = control.snapshot()
+    output(
+        dict(
+            status=s["status"],
+            message=s["message"],
+            elapsed=s["elapsed"],
+            delta=s["delta"],
+            report=str(args.root.resolve() / "reports" / f"{control.sid}.md"),
+        )
+    )
+
+
+def main():
+    a = parse()
+    cmd = a.command
+    if cmd == "serve":
+        from .server import serve
+
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        return serve(a.root, a.port, a.open)
+    if cmd in ("run", "resume"):
+        return run(a)
+    if cmd == "rules":
+        from .rules import RULES
+
+        return output(RULES)
+    if cmd == "implicit":
+        if not 4 <= a.n <= 512 or not 0 <= a.count <= 10000:
+            raise ValueError("N от 4 до 512 и до 10000 объектов за запрос")
+        total = codec.implicit_count(a.n)
+        if a.rank:
+            data = json.loads(a.rank.read_text())
+            return output(dict(index=str(codec.virtual_rank(a.n, a.l, data["external"])), count=str(total)))
+        if not 0 <= a.start < total:
+            raise ValueError("Номер вне каталога")
+        for i in range(a.start, min(total, a.start + a.count)):
+            print(archive.js(dict(index=str(i), count=str(total), external=codec.virtual_at(a.n, a.l, i))))
+        return
+    if cmd in ("sat", "replay"):
+        from . import sat
+
+        if cmd == "replay":
+            return output(sat.replay(a.file.read_bytes()))
+        h = planner.fixed_edges(a.fixed) if a.fixed else None
+        r = sat.solve(a.n, a.k, a.w, a.l, h, a.cap, a.target, a.ms, a.conflicts)
+        evidence = r.pop("artifact")
+        if evidence:
+            r["verified"] = sat.replay(evidence)["verified"]
+            if a.save:
+                report.atomic(a.save, evidence)
+        return output(r)
+    if cmd == "migrate":
+        from .migration import migrate
+
+        return output(migrate(a.root, a.dest))
+    if cmd == "backup":
+        from .audit import backup
+
+        return print(backup(a.root, a.dest))
+    if cmd == "import":
+        from . import audit, export
+
+        return output(dict(id=audit.ingest(a.root, export.read(a.file.read_bytes(), a.format))))
+    if cmd == "map":
+        from .analysis import html_map
+
+        html_map(a.file, a.output)
+        return print(a.output)
+    if cmd == "analyze":
+        from . import export
+
+        return output(export.analyze(a.file))
+    with closing(archive.connect(a.root)) as db:
+        if cmd == "status":
+            return output(
+                dict(
+                    total=archive.totals(db),
+                    latest=archive.one(
+                        db,
+                        "SELECT id,status,started,elapsed,report,message FROM sessions ORDER BY id DESC LIMIT 1",
+                    ),
+                )
+            )
+        if cmd == "list":
+            return output(archive.list_tasks(db, vars(a), a.limit, a.offset))
+        if cmd == "verify":
+            from .audit import audit
+
+            return output(audit(db, a.id, replay=a.replay))
+        if cmd == "graph":
+            record = archive.graph(db, a.id, a.index, class_key=a.class_key)
+            if a.advanced:
+                from . import _native
+
+                record["stats"] = verify.verify_record(record, True)
+                info = _native.symmetry_info(
+                    record["n"], record["w"], record["chords" if record["w"] == 1 else "external"]
+                )
+                record["stats"].update(orbit=info["orbit"], stabilizer=info["stabilizer"])
+            return output(record)
+        if cmd == "export":
+            from . import export
+
+            if a.format in ("csv", "parquet"):
+                data = export.table(db, a.format)
+            elif a.id:
+                data = export.encode(archive.graph(db, a.id, a.index, class_key=a.class_key), a.format)
+            else:
+                raise ValueError("Для представителя укажите --id")
+            report.atomic(a.file, data)
+            return print(a.file)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(f"Ошибка запуска · {error}", file=sys.stderr)
+        sys.exit(1)

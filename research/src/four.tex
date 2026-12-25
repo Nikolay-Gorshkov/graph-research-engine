@@ -1,0 +1,27 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,main=russian]{babel}
+\usepackage{PTSerif,PTSans}
+\definecolor{within}{HTML}{1855AC}
+\definecolor{chord}{HTML}{C7520E}
+\definecolor{across}{HTML}{006C58}
+\begin{document}
+\begin{tikzpicture}[x=1.28cm,y=-1.24cm,edge/.style={line width=1.05pt,line cap=round},
+vert/.style={draw=black!57,fill=white,rounded corners=3pt,minimum width=9mm,minimum height=6.9mm,inner sep=.8pt,font=\sffamily\large}]
+\foreach \level/\label in {0/Старт,1/1 шаг,2/2 шага,3/3 шага}{
+  \node[anchor=east,text=black!75,font=\sffamily] at (-.57,\level){\label};
+  \draw[black!14](-.49,\level)--(10.47,\level);
+}
+\foreach \s/\x/\y in {A0/5/0,A1/0.55/1,A5/2.5/1,A2/5/1,B1/8.5/1,
+ C1/.5/2,A4/2/2,C3/3/2,A3/4/2,D3/5.5/2,B2/7/2,B4/8/2,B0/9.5/2,
+ C2/0/3,C4/1/3,D0/2/3,C5/3/3,B3/4/3,D2/5/3,D4/6/3,C0/7/3,D1/8/3,B5/9/3,D5/10/3}
+  {\node[vert] (\s) at (\x,\y) {\s};}
+\foreach \a/\b in {A0/A1,A0/A5,A5/A4,A2/A3,B1/B2,B1/B0,C1/C2,D3/D2,D3/D4,B0/B5}
+  {\draw[edge,within] (\a)--(\b);}
+\foreach \a/\b in {A0/A2,B1/B4,C1/C4,C3/C5}
+  {\draw[edge,chord] (\a)--(\b);}
+\foreach \a/\b in {A0/B1,A1/C1,A5/C3,A2/D3,A4/D0,A3/B3,B2/C0,B4/D1,B0/D5}
+  {\draw[edge,across] (\a)--(\b);}
+\end{tikzpicture}
+\end{document}

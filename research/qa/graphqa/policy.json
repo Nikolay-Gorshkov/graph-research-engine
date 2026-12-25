@@ -1,0 +1,31 @@
+{
+  "version":1,
+  "program":"программа/Graph Diameter Optimizer",
+  "archive":"Расчёты/Аудиты/Структурный_раунд_2026-11-14",
+  "block_records":"Расчёты/Проверка_выбора_ступицы_2026-11-24/stage3_checks.json",
+  "order_limit":640,
+  "bench":{
+    "instances":[[8,3,2,2],[16,3,2,2],[32,3,2,2],[64,3,2,2],[128,3,2,2],[256,3,2,2],[320,3,2,2]],
+    "seeds":[17,127,433],
+    "stops":[0,16,64,256],
+    "repeats":3, "chains":1, "threads":1,
+    "implementations":{"full":false,"cutoff":true},
+    "tau":[1,1.05,1.1,1.25,1.5,2,3,5,10],
+    "timing":"ResidentSearch.advance · полный бюджет предложений, без сборки, создания состояния и проверки",
+    "memory":"Пик RSS отдельного процесса для одного размера и режима, включая интерпретатор, контейнеры данных и проверку"
+  },
+  "formulas":{
+    "order":"N*W*C","degree":"K+L+M","edges":"v*d/2","pairs":"v*(v-1)/2",
+    "sum_D2":"2*pairs-edges","sum_D3":"2*pairs-edges+q",
+    "moore":"min h: 1+d*sum((d-1)^i for i=0..h-1) >= v",
+    "feasibility":"100 * feasible / tested",
+    "violation":"число недопустимых графов и список нарушенных условий, без суммирования по зависимым признакам",
+    "objective":"lexmin (D, q_D, T) по неупорядоченным парам",
+    "improvement":"100 * (baseline - candidate) / baseline",
+    "ratio":"t(problem,method) / min_method t(problem,method)",
+    "profile":"rho(tau) = mean_problem [r <= tau] для корректных результатов с одинаковым бюджетом и одинаковой траекторией",
+    "reproduction":"100 * identical / trials"
+  },
+  "regression":{"time_factor_warn":1.25,"rss_factor_warn":1.25,"timing_calibrated":false},
+  "profile_labels":{"full":"Без отсечения","cutoff":"С отсечением"}
+}

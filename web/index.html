@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172945">
+  <title>Поиск минимального диаметра</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <a class="brand" href="#overview" aria-label="Минимальный диаметр, обзор">
+        <svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="white" stroke-width="1.7" aria-hidden="true">
+          <rect x="0" y="0" width="40" height="40" fill="#285cca" rx="11" stroke="none"/>
+          <path d="M20 6 32 13V27L20 34 8 27V13ZM8 13 32 27M8 27 32 13M20 6V34"/>
+          <g fill="white"><circle cx="20" cy="6" r="1.6"/><circle cx="32" cy="13" r="1.6"/><circle cx="32" cy="27" r="1.6"/><circle cx="20" cy="34" r="1.6"/><circle cx="8" cy="27" r="1.6"/><circle cx="8" cy="13" r="1.6"/></g>
+        </svg>
+        <span>Минимальный диаметр</span>
+      </a>
+      <nav aria-label="Разделы">
+        <a href="#overview" data-page="overview"><i data-icon="panel"></i>Обзор</a>
+        <a href="#results" data-page="results"><i data-icon="table"></i>Результаты</a>
+        <a href="#sessions" data-page="sessions"><i data-icon="history"></i>Сессии</a>
+      </nav>
+      <div class="online" id="network" role="status">Подключение</div>
+      <button class="square" id="settings" title="Настройки поиска" aria-label="Настройки поиска"><i data-icon="settings"></i></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>Для взаимодействия с сервером включите JavaScript.</noscript>
+    <div id="offline" class="notice error" role="alert" hidden></div>
+
+    <section id="overview">
+      <div class="monitor">
+        <section class="hero">
+          <svg id="motif" aria-hidden="true" viewBox="0 0 300 260" fill="none"></svg>
+          <div class="hero-head">
+            <span class="state" id="status">Подключение</span>
+            <span id="session"></span>
+          </div>
+          <h1 id="summary">Поиск минимального диаметра</h1>
+          <p id="subtitle"></p>
+          <div id="timing" hidden>
+            <div class="times">
+              <div><span id="time-label">Прошло</span> <strong id="elapsed"></strong></div>
+              <div><span id="remaining-label">Осталось</span> <strong id="remaining"></strong></div>
+              <div><span id="speed-label">Кандидатов/с</span> <strong id="speed"></strong></div>
+            </div>
+            <progress id="progress" max="1" aria-label="Использованное время"></progress>
+          </div>
+          <div class="actions" id="controls">
+            <button type="button" class="start primary" data-new disabled><i data-icon="play"></i>Новая сессия</button>
+            <button type="button" data-action="pause" hidden><i data-icon="pause"></i>Пауза</button>
+            <button type="button" data-action="resume" hidden><i data-icon="play"></i>Продолжить</button>
+            <button type="button" data-action="extend" hidden><i data-icon="clock"></i>Продлить</button>
+            <button type="button" data-action="save" hidden><i data-icon="save"></i>Сохранить</button>
+            <button type="button" data-action="stop" hidden><i data-icon="stop"></i>Остановить</button>
+            <a id="report" class="button" data-report hidden><i data-icon="file"></i>Отчёт</a>
+          </div>
+        </section>
+        <section class="card resources">
+          <div class="section-title">
+            <h2>Ресурсы</h2>
+            <button type="button" class="link" id="limits">Настроить<i data-icon="sliders"></i></button>
+          </div>
+          <dl id="resources">
+            <div><dt><i data-icon="cpu"></i>Процессор</dt><dd id="cpu">—</dd></div>
+            <div><dt><i data-icon="ram"></i>Память</dt><dd id="ram">—</dd></div>
+            <div><dt><i data-icon="threads"></i>Рабочие потоки</dt><dd id="workers">—</dd></div>
+            <div><dt><i data-icon="storage"></i>Хранилище</dt><dd id="storage">—</dd></div>
+            <div><dt><i data-icon="disk"></i>Свободно на диске</dt><dd id="disk">—</dd></div>
+          </dl>
+        </section>
+      </div>
+      <p class="notice" role="status" id="message" hidden></p>
+      <section id="active" hidden class="card group">
+        <div class="section-title"><h2>Сейчас в работе <span class="count" id="active-count"></span></h2></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Задача</th><th>Этап</th><th>Параметры</th><th>Границы D</th><th>Метод</th></tr></thead>
+          <tbody id="active-rows"></tbody>
+        </table></div>
+      </section>
+      <section class="group" id="statistics">
+        <div class="section-title"><h2>Сводка по базе</h2><span id="changes"></span></div>
+        <dl class="card totals" id="totals">
+          <div><dt>Всего задач</dt><dd>—</dd></div>
+          <div><dt>Минимум доказан</dt><dd>—</dd></div>
+          <div><dt>Открыто</dt><dd>—</dd></div>
+          <div><dt>Графы</dt><dd>—</dd></div>
+          <div title="Классы с доказанным минимумом по задачам P и R, включая минимумы для отдельных колёс."><dt>Классы по задачам</dt><dd>—</dd></div>
+        </dl>
+      </section>
+    </section>
+
+    <section id="results" class="group">
+      <div class="section-title">
+        <h2 id="results-heading">Результаты</h2>
+        <a class="link" href="#results" id="all">Все результаты<i data-icon="right"></i></a>
+        <div class="actions" id="exports" hidden>
+          <details class="menu">
+            <summary class="button"><i data-icon="download"></i>Экспорт базы<i data-icon="down"></i></summary>
+            <div>
+              <a href="/api/export?format=csv" download>Таблица CSV</a>
+              <a href="/api/export?format=parquet" download>Таблица Parquet</a>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="card results-card">
+        <form id="filters" hidden>
+          <label>Этап<select name="stage"><option value="">Оба этапа</option><option value="1">I · Колесо</option><option value="2">II · Цилиндр</option></select></label>
+          <label>Минимум<select name="proof"><option value="">Все задачи</option><option value="proved">Доказан</option><option value="open">Не доказан</option></select></label>
+          <label>№ задачи<input name="id" type="number" min="1" placeholder="Все"></label>
+          <label>N<input name="n" type="number" min="4" placeholder="Все"></label>
+          <label>K<input name="k" type="number" min="3" placeholder="Все"></label>
+          <label>W<input name="w" type="number" min="1" placeholder="Все"></label>
+          <label>L<input name="l" type="number" min="0" placeholder="Все"></label>
+          <label>Тип задачи<select name="kind">
+            <option value="">Основные</option><option value="P">P · Колесо</option>
+            <option value="Q">Q · Все колёса</option><option value="R">R · Одно колесо</option>
+          </select></label>
+          <label>№ колеса<input name="ref" type="number" min="1" placeholder="Все"></label>
+          <button type="submit" class="primary"><i data-icon="filter"></i>Найти</button>
+          <button type="reset" class="link">Сбросить</button>
+        </form>
+        <div id="results-scroll" class="scroll" hidden>
+          <table>
+            <thead><tr><th>№</th><th>Этап</th><th>N</th><th>K</th><th>W</th><th>L</th><th title="Нижняя и верхняя границы диаметра">Границы D</th><th>Минимум</th><th>Классы</th><th>Каталог</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty" role="status"><i data-icon="table"></i><strong>Загрузка результатов…</strong><p></p></div>
+        <div class="pagination" id="pagination" hidden>
+          <span id="page-label"></span>
+          <button id="prev" class="square" aria-label="Предыдущая страница"><i data-icon="left"></i></button>
+          <button id="next" class="square" aria-label="Следующая страница"><i data-icon="right"></i></button>
+        </div>
+      </div>
+      <p class="note" id="result-note" hidden>Границы D задают интервал для минимума диаметра. До доказательства минимума учитываются классы с лучшим найденным диаметром. Полный каталог содержит все оптимальные классы. На этапе II предварительный результат зависит от ещё не доказанного минимума для исходных колёс.</p>
+    </section>
+
+    <section id="sessions" class="group" hidden>
+      <div class="section-title"><h2>Последние сессии</h2><button class="primary" data-new disabled><i data-icon="plus"></i>Новая сессия</button></div>
+      <div class="card">
+        <div class="scroll" id="history" hidden>
+          <table>
+            <thead><tr><th>Сессия</th><th>Начало</th><th>Состояние</th><th>Время работы</th><th>Отчёт</th></tr></thead>
+            <tbody id="session-rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="no-sessions"><i data-icon="history"></i><strong>Сессий пока нет</strong><p>Здесь появятся запуски поиска и отчёты о них.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="setup" aria-labelledby="setup-title">
+    <form id="config">
+      <div class="dialog-head"><h2 id="setup-title">Новая сессия</h2><button type="button" class="square" data-close aria-label="Закрыть"><i data-icon="close"></i></button></div>
+      <div class="dialog-body">
+        <fieldset id="scope">
+          <legend>Этапы поиска</legend>
+          <div class="segmented">
+            <label><input type="radio" name="stage" value="both" checked><span>Оба этапа</span></label>
+            <label><input type="radio" name="stage" value="wheel"><span>I · Колесо</span></label>
+            <label><input type="radio" name="stage" value="cylinder"><span>II · Цилиндр</span></label>
+          </div>
+          <div class="fields parameters">
+            <label title="Число вершин в каждом колесе">N · Вершины<input name="n" value="4-16" required autocomplete="off"></label>
+            <label title="Степень вершины в колесе">K · Степень<input name="k" value="3-6" required autocomplete="off"></label>
+            <label title="Число колёс в цилиндре">W · Колёса<input name="w" value="2-3" required autocomplete="off"></label>
+            <label title="Число соседей в других колёсах у каждой вершины">L · Внешняя степень<input name="l" value="1-3" required autocomplete="off"></label>
+          </div>
+          <p class="note">Задайте число, диапазон (4–8) или список через запятую. У колеса на каждую вершину приходится K − 2 хорды. В цилиндре степень равна K + L.</p>
+          <label id="fixed-wrap" hidden>Хорды исходного колеса F₁, необязательно<input name="fixed" placeholder="0-3, 1-4, 2-5" autocomplete="off"><small>Для фиксированного колеса задайте по одному значению N и K. Нумерация вершин начинается с 0. Оставьте поле пустым для поиска по оптимальным колёсам.</small></label>
+          <div class="fields">
+            <label>Режим<select name="mode">
+              <option value="auto">Автоматический</option>
+              <option value="target">Целевой</option>
+              <option value="continuous">Непрерывный</option>
+            </select></label>
+            <label>Ограничение по времени<select name="duration">
+              <option value="seconds">По длительности</option>
+              <option value="until">До заданного времени</option>
+            </select></label>
+            <label>Длительность, с<input type="number" min="0.01" step="any" name="seconds" value="60" required></label>
+            <label hidden>Остановить в<input type="time" name="until" disabled required></label>
+          </div>
+          <p class="note" id="mode-note"></p>
+        </fieldset>
+        <div class="fields">
+          <label>Стратегия<select name="strategy">
+            <option value="balanced">Баланс</option><option value="coverage">Охват задач</option>
+            <option value="proof">Доказательство минимума</option><option value="improve">Улучшение границ</option>
+            <option value="catalog">Перечисление классов</option><option value="boundary">Граничные случаи</option>
+            <option value="deep">Крупные задачи</option>
+          </select></label>
+          <label>Потоки<input type="number" min="1" name="threads" value="4" required></label>
+          <label>Лимит CPU, %<input type="number" min="1" max="100" step="any" name="cpu" value="80" required></label>
+        </div>
+        <details class="advanced" id="advanced">
+          <summary>Память, диск и дополнительные параметры<i data-icon="down"></i></summary>
+          <div class="fields equal">
+            <label>Лимит ОЗУ, ГБ<input type="number" min="0.01" step="any" name="ram_gb" value="8" required></label>
+            <label>Хранилище, ГБ<input type="number" min="0.0001" step="any" name="storage_gb" value="1" required></label>
+            <label>Резерв диска, ГБ<input type="number" min="0" step="any" name="min_free_gb" value="5" required></label>
+            <label>Сохранение, с<input type="number" min="0.1" max="86400" step="any" name="checkpoint" value="5" required></label>
+            <label>Обновление, с<input type="number" min="0.1" step="any" name="refresh" value="1" required></label>
+            <label>Зерно генератора<input type="number" min="0" max="9007199254740991" name="seed" value="42" required></label>
+            <label>Метод поиска<select name="engine">
+              <option value="auto">Автоматический</option><option value="exact">Точный перебор</option>
+              <option value="anneal">Имитация отжига</option><option value="tabu">Поиск с запретами</option>
+              <option value="local">Локальный поиск</option><option value="random">Случайный поиск</option>
+            </select></label>
+            <label>Порция, мс<input type="number" min="1" max="2000" name="slice_ms" value="100" required></label>
+            <label>Размер пакета<input type="number" min="1" max="512" name="batch" value="64" required></label>
+          </div>
+          <p class="note" id="engine-note">Точный перебор доступен для графов до 64 вершин. Для полного каталога выберите стратегию «Перечисление классов».</p>
+        </details>
+        <p id="setup-note" class="note"></p>
+      </div>
+      <div class="dialog-foot">
+        <p class="error" role="alert" hidden></p>
+        <button type="button" data-close>Отмена</button>
+        <button type="submit" class="primary" id="start">Запустить поиск</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form id="command">
+      <div class="dialog-head"><h2 id="confirm-title"></h2><button type="button" class="square" data-close aria-label="Закрыть"><i data-icon="close"></i></button></div>
+      <div class="dialog-body">
+        <p id="confirm-text"></p>
+        <label id="extra">Добавить секунд<input type="number" name="seconds" min="1" value="120" required></label>
+      </div>
+      <div class="dialog-foot"><p class="error" role="alert" hidden></p><button type="button" data-close>Отмена</button><button type="submit" class="primary" id="apply"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="inspect" aria-labelledby="inspect-title">
+    <div class="dialog-head">
+      <h2 id="inspect-title">Задача</h2>
+      <button type="button" class="square" data-close aria-label="Закрыть"><i data-icon="close"></i></button>
+    </div>
+    <div class="dialog-body">
+      <div id="task-info"></div>
+      <p id="graph-message" role="status"></p>
+      <section id="viewer" hidden>
+        <div class="plot">
+          <canvas id="graph" aria-label="Граф решения"></canvas>
+          <div class="zoom">
+            <button class="square" id="zoom-in" aria-label="Приблизить"><i data-icon="plus"></i></button>
+            <button class="square" id="zoom-out" aria-label="Отдалить"><i data-icon="minus"></i></button>
+            <button class="square" id="fit" aria-label="Уместить в окне" title="Уместить в окне"><i data-icon="fit"></i></button>
+          </div>
+          <div class="legend">
+            <label><input type="checkbox" id="cycle" checked>Цикл</label>
+            <label><input type="checkbox" id="chords" checked>Хорды</label>
+            <label><input type="checkbox" id="external" checked>Межколёсные</label>
+          </div>
+        </div>
+        <div class="graph-caption">
+          <div id="graph-info"></div>
+          <div class="actions">
+            <button type="button" class="link" id="witness" hidden>Показать диаметр</button>
+            <button type="button" class="link" id="layout" hidden>Развернуть колёса</button>
+          </div>
+        </div>
+        <p id="path" role="status"></p>
+        <div class="graph-controls">
+          <form id="index-form">
+            <button class="square" type="button" id="earlier" aria-label="Предыдущий граф"><i data-icon="left"></i></button>
+            <label>Граф <input name="number" aria-label="Номер графа" inputmode="numeric" pattern="[0-9]+" required autocomplete="off"></label>
+            <span id="out-of"></span>
+            <button class="square" type="submit" title="Перейти к номеру" aria-label="Перейти к номеру"><i data-icon="enter"></i></button>
+            <button class="square" type="button" id="later" aria-label="Следующий граф"><i data-icon="right"></i></button>
+          </form>
+          <div class="actions" id="graph-exports"></div>
+        </div>
+        <details class="advanced" id="metrics" hidden>
+          <summary>Характеристики графа<i data-icon="down"></i></summary>
+          <p class="note" id="metrics-text"></p>
+          <div id="distances"></div>
+        </details>
+      </section>
+      <div id="task-detail"></div>
+    </div>
+  </dialog>
+  <dialog id="summary-dialog" aria-labelledby="report-title">
+    <div class="dialog-head">
+      <h2 id="report-title">Отчёт о сессии</h2>
+      <button type="button" class="square" data-close aria-label="Закрыть"><i data-icon="close"></i></button>
+    </div>
+    <div class="dialog-body" id="report-body"></div>
+    <div class="dialog-foot">
+      <a class="button" download id="report-md"><i data-icon="download"></i>Markdown</a>
+      <a class="button" download id="report-json"><i data-icon="download"></i>JSON</a>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

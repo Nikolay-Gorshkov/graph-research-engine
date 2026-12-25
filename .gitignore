@@ -1,0 +1,16 @@
+.venv/
+build*/
+*.so
+*.pyd
+__pycache__/
+.pytest_cache/
+.DS_Store
+/data/
+scratch/
+*.sqlite*
+*.log
+!research/results/seven.log
+*.pid
+*.tmp
+.ruff_cache/
+dist/

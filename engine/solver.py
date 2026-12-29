@@ -17,9 +17,11 @@ from . import (
     layer_lift,
     layer_odd,
     layer_pairs,
+    multipartite,
     three_dense,
     three_layers,
     three_odd,
+    voltage,
 )
 from .archive import checkpoint, graph, one, task, wheel
 from .codec import all_edges, pairs, ring, virtual_at
@@ -112,6 +114,8 @@ def _three_choice(n, k):
 
 def _selected(n, k, w, l=1):
     """Задаёт основание совместной конструкции и ожидаемый диаметр цилиндра."""
+    if voltage.applies(n, k, w, l):
+        return voltage.example(), 3
     if _pair_family(n, k, w, l):
         return _three_choice(n, k)
     if l != 1:
@@ -297,7 +301,9 @@ def prepare(db, sid, t, cfg, ms):
     # В прежних реестрах повторяем конструкцию при улучшении верхней границы
     # или новом доказательстве уже достигнутой четвёрки. Ветви DFS сохраняются.
     improve = False
-    if t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
+    if t["ub"] and t["ub"] > 3 and not t["proved"] and voltage.applies(n, k, w, l):
+        improve = _voltage_edges(n, w, h) is not None
+    elif t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
     elif t["ub"] and t["ub"] > 2 and not t["proved"] and _pair_family(n, k, w, l):
@@ -426,10 +432,23 @@ def expand(db, jobs, slots):
     return result
 
 
+def _voltage_edges(n, w, h):
+    """Возвращает только переходы, совместимые с зафиксированной нумерацией H."""
+    chords, edges = voltage.example()
+    if pairs(h) == pairs(chords):
+        return edges
+    base, edges = canonical(n, w, chords, edges)
+    return edges if base == pairs(h) else None
+
+
 def _three_edges(n, k, h, cap, w=3, l=2):
     """Сохраняет H. Для большого основания используем явный пример лишь при совпадении."""
     if cap != 2:
         return None
+    if (w, l) == (3, 2) and n % (n - k) == 0:
+        groups = multipartite.parts(rebuild(n, k, 1, 0, h), k)
+        if groups:
+            return multipartite.construct(groups)
     if n == 2 * k + 2:
         if k % 4 in (1, 2):
             return flip_pairs.edges(n, range(n))
@@ -448,9 +467,12 @@ def _three_edges(n, k, h, cap, w=3, l=2):
     if base == pairs(h):
         return edges
     if n <= 40 and n <= 2 * k + 1:
-        perm = cover_pairs.find(rebuild(n, k, 1, 0, h))
+        adj = rebuild(n, k, 1, 0, h)
+        perm = cover_pairs.find(adj)
         if perm:
             return flip_pairs.edges(n, perm)
+        if (w, l) == (3, 2) and n <= 16:
+            return cover_pairs.cyclic(adj)
     return None
 
 
@@ -536,6 +558,15 @@ def work(job):
         method = "Неявный каталог"
         results = [verified(n, k, w, l, h, virtual_at(n, l, 0), 3 if l == 1 and k < n - 1 else 2)]
         done = True
+    elif (
+        key == "construct"
+        and not job["state"]
+        and voltage.applies(n, k, w, l)
+        and (edges := _voltage_edges(n, w, h)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="voltage")
+        results = [verified(n, k, w, l, h, edges, 3)]
     elif (
         key == "construct"
         and not job["state"]

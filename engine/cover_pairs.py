@@ -83,3 +83,60 @@ def find(adj):
         return None
 
     return visit(all_vertices | dummy, allowed)
+
+
+def cyclic(adj, budget=2048):
+    """Ищет одну перестановку для A→B→C→A при W=3, L=2 и D(H)=2.
+
+    Цели в следующем слое из i образуют замкнутую окрестность p(i),
+    образы соседей i и одну вершину p⁻²(i) через третий слой.
+    Все недостающие среди занятых номеров обязаны совпадать с p⁻²(i),
+    так как ни одна будущая ветвь не изменит их прообразы. На листе
+    проверка достаточна, обратные пути существуют по неориентированности.
+    Возвращает рёбра или None без вывода об оптимуме.
+    """
+    n = len(adj)
+    closed = [(1 << i) | sum(1 << v for v in row) for i, row in enumerate(adj)]
+    perm, inverse, image = [-1] * n, [-1] * n, [0] * n
+
+    def compatible(count, used):
+        for i in range(count):
+            missing = used & ~(closed[perm[i]] | image[i])
+            if not missing:
+                continue
+            if missing & (missing - 1):
+                return False
+            y = missing.bit_length() - 1
+            # Для единственной оставшейся цели y необходимо p(p(y))=i.
+            if perm[y] != -1:
+                if inverse[i] != -1 and inverse[i] != perm[y]:
+                    return False
+                if perm[perm[y]] not in (-1, i):
+                    return False
+            elif inverse[i] != -1 and inverse[inverse[i]] != -1:
+                return False
+        return True
+
+    def visit(i, used):
+        nonlocal budget
+        if i == n:
+            return tuple((a * n + x, ((a + 1) % 3) * n + y) for a in range(3) for x, y in enumerate(perm))
+        choices = ((1 << n) - 1) ^ used
+        while choices and budget > 0:
+            budget -= 1
+            bit = choices & -choices
+            choices ^= bit
+            j = bit.bit_length() - 1
+            perm[i], inverse[j] = j, i
+            for u in adj[i]:
+                image[u] |= bit
+            if compatible(i + 1, used | bit):
+                result = visit(i + 1, used | bit)
+                if result:
+                    return result
+            for u in adj[i]:
+                image[u] ^= bit
+            perm[i] = inverse[j] = -1
+        return None
+
+    return visit(0, 0)

@@ -104,6 +104,14 @@ def parse():
         metavar=("I", "J", "U", "V"),
         help="Кратчайший путь из (I,J) в (U,V), нумерация с нуля",
     )
+    c = commands.add_parser("voltage", help="Циклический поиск переходов при L=2 и NW≤128")
+    c.add_argument("n", type=int)
+    c.add_argument("k", type=int)
+    c.add_argument("w", type=int)
+    c.add_argument("--target", type=int, choices=(2, 3), default=3)
+    c.add_argument("--steps", type=int, default=100000)
+    c.add_argument("--seed", type=int, default=2026)
+    c.add_argument("--fixed", help="Хорды фиксированного основания в том же формате, что у sat")
     c = commands.add_parser("sat", help="Поиск контрпримера для порога")
     for key, default in dict(n=None, k=None, w=1, l=0, cap=2, target=2, ms=1000, conflicts=20000).items():
         c.add_argument("--" + key, type=int, required=default is None, default=default)
@@ -206,6 +214,11 @@ def main():
             witness = ring_gap.optimal_wheel(a.n, cyclic=a.chords == "haar")
             result["chords"] = witness[2] if witness else None
         return output(result)
+    if cmd == "voltage":
+        from . import voltage
+
+        h = planner.fixed_edges(a.fixed) if a.fixed else None
+        return output(voltage.search(a.n, a.k, a.w, a.target, a.steps, a.seed, h))
     if cmd == "rules":
         from .rules import RULES
 

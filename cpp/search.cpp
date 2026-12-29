@@ -8,6 +8,7 @@
 
 #include "search_run.hpp"
 #include "search_affine.hpp"
+#include "voltage.hpp"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -129,6 +130,9 @@ void bind_search(py::module_& m) {
           py::arg("seed"), py::arg("state") = py::bytes(""), py::arg("options") = py::dict());
     m.def("affine", &affine, py::arg("n"), py::arg("chords"), py::arg("l"), py::arg("target"),
           py::arg("limit"), py::call_guard<py::gil_scoped_release>());
+    m.def("voltage", &voltage, py::arg("n"), py::arg("k"), py::arg("w"), py::arg("chords"),
+          py::arg("target"), py::arg("steps"), py::arg("seed"),
+          py::call_guard<py::gil_scoped_release>());
     m.def("diameter", &diameter, py::arg("n"), py::arg("edges"), py::arg("method") = "auto",
           py::call_guard<py::gil_scoped_release>());
     m.def("within", &within, py::arg("n"), py::arg("edges"), py::arg("t"),

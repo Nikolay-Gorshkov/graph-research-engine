@@ -63,3 +63,37 @@ def test_dense_negative():
     # Из трёх соответствующих пар не более одной может быть парой инволюции.
     adj = [{j for j in range(10) if j // 5 != i // 5} for i in range(10)]
     assert find(adj) is None
+
+
+def test_cyclic_fixed():
+    """Квадрат восьмицикла требует выйти за пределы пар без неподвижных точек."""
+    from engine import cover_pairs, solver, verify
+
+    h = tuple((i, j) for i, j in combinations(range(8), 2) if j - i in (2, 6))
+    adj = verify.rebuild(8, 4, 1, 0, h)
+    assert find(adj) is None
+    assert cover_pairs.cyclic(adj, 0) is None
+    e = solver._three_edges(8, 4, h, 2)
+    assert e == cover_pairs.cyclic(adj)
+    verify.check(8, 4, 3, 2, h, e, expected=2)
+
+
+def test_cyclic_coverage():
+    """Сверяет сокращённый поиск с проверкой каждой перестановки без отсечений."""
+    from engine.cover_pairs import cyclic
+
+    n = 5
+    edges = tuple(combinations(range(n), 2))
+    for mask in range(1 << len(edges)):
+        adj = [set() for _ in range(n)]
+        for idx, (i, j) in enumerate(edges):
+            if mask >> idx & 1:
+                adj[i].add(j)
+                adj[j].add(i)
+        expected = any(
+            all(
+                len({p[j] for j in adj[i]} | adj[p[i]] | {p[i], p.index(p.index(i))}) == n for i in range(n)
+            )
+            for p in permutations(range(n))
+        )
+        assert bool(cyclic(adj)) == expected

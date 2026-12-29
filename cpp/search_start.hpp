@@ -224,6 +224,15 @@ inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
     }
     if (!mix && (p.start == "two_rows" || (p.start == "auto" && n == 4 * k + 6 && k >= 8)))
         return two_rows(n, k);
+    if (!mix && p.start == "auto" && k == 4) {
+        // Свидетели SAT для крайних порядков перед запретом Эрдёша–Файтловича–Хоффмана.
+        if (n == 14)
+            return {{0, 7},  {0, 10}, {1, 5},  {1, 12}, {2, 9}, {2, 13}, {3, 7},
+                    {3, 11}, {4, 8},  {4, 10}, {5, 13}, {6, 9}, {6, 11}, {8, 12}};
+        if (n == 15)
+            return {{0, 4},  {0, 6}, {1, 9},  {1, 11}, {2, 7},  {2, 13}, {3, 7},  {3, 10},
+                    {4, 12}, {5, 9}, {5, 13}, {6, 11}, {8, 12}, {8, 14}, {10, 14}};
+    }
     if (!mix && p.start == "auto" && n == 12 && k == 4) {
         // Циркулянт с шагами ±2, ±3 в нумерации по гамильтонову циклу, § 9.
         constexpr int order[] = {0, 2, 4, 6, 8, 10, 1, 11, 9, 7, 5, 3};
@@ -307,6 +316,26 @@ inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
             }
             if (d == 2)
                 break;
+        }
+        // Запасной циркулянт. Интервалы радиуса a покрывают смещения
+        // до половины окружности. При нечётном K помогает антипод.
+        const int half = k / 2, a = (half + k % 2) / 2, b = half - a, width = 2 * a + 1;
+        if (best.first > 2 && n <= width * (2 * b + 1 + k % 2)) {
+            std::vector<bool> used(n / 2 + 1);
+            steps.clear();
+            auto add = [&](int s) {
+                if (s > 1 && !used[s]) {
+                    used[s] = true;
+                    steps.push_back(s);
+                }
+            };
+            for (int s = 2; s <= a; ++s)
+                add(s);
+            for (int j = 1; j <= b; ++j)
+                add(std::min(j * width, (n - 1) / 2));
+            for (int s = 2; int(steps.size()) < use && 2 * s < n; ++s)
+                add(s);
+            check(int(steps.size()) == use, "Недостаточно шагов циркулянта");
         }
     }
 

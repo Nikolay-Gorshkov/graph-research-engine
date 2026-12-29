@@ -25,6 +25,7 @@ def rule(key, scope, description, section):
 
 rule("domain", "PQR", "Чётность и ёмкости внутренних и внешних рёбер", 1)
 rule("moore", "PQR", "Число маршрутов без немедленного возврата", 2)
+rule("moore_two", "PQR", "Исключения при диаметре два и дефекте Мура ноль или один", 2)
 rule("dense", "PQR", "Полный граф либо общие соседи у всех несмежных пар", 2)
 rule("dual", "P", "Замена хорд их дополнением вне цикла", 2)
 rule("monotone_k", "P", "При данном N нижняя граница переносится на меньшие K", 2)
@@ -251,7 +252,12 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     use("moore", moore(n * w, k + l))
     if 2 * (k + l) >= n * w - 1:
         use("dense", 2)
+    degree = k + l
+    defect = degree * degree + 1 - n * w
+    excluded = defect == 1 or (defect == 0 and degree not in (3, 7, 57))
     if w == 1:
+        if excluded:
+            use("moore_two", 3, defect=defect)
         if k == 3 and n == 22:
             use("cubic_order", 4)
         if k == 3 and 40 <= n <= 46:
@@ -297,6 +303,8 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
             break
         use("segments", lb + 1, cross=cross, cap=cap)
     # Сначала воспроизводим прежние сертификаты, включая шаги segments.
+    if excluded:
+        use("moore_two", 3, defect=defect)
     if w == 3 and l == 2 and n == 2 * k + 2:
         if k % 4 in (1, 2):
             use("three_layers", 3)

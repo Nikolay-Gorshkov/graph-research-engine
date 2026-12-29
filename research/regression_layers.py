@@ -147,7 +147,7 @@ def regression():
         digest.update((encoded + "\n").encode())
         task = dict(zip("nkwl", ident[:4], strict=True))
         cache = {}
-        for step in cert:
+        for step in chain(cert, current):
             evidence._formula(task, step, h, cap, cache)
         assert max(step["lb"] for step in current) == new
         stats[kind].update(
@@ -160,6 +160,7 @@ def regression():
         for step in current:
             if step["id"] in disabled:
                 stats[kind][step["id"]] += 1
+    assert digest.hexdigest() == OLD_DIGEST, "Изменился вывод формул базовой версии e8807e4"
     return dict(sha256=digest.hexdigest(), groups=stats)
 
 

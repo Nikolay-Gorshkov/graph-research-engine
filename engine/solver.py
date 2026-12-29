@@ -6,10 +6,10 @@ from functools import lru_cache
 
 from . import _native as core
 from . import archive as dbs
-from . import journal
+from . import journal, layer_blocks, layer_coloring, layer_design, layer_lift, layer_odd, layer_pairs
 from .archive import checkpoint, graph, one, task, wheel
 from .codec import all_edges, pairs, ring, virtual_at
-from .verify import check
+from .verify import check, rebuild
 
 
 def canonical(n, w, h, e):
@@ -63,6 +63,37 @@ def verified(n, k, w, l, h, e, d=None):
     return h, e, m["diameter"], m
 
 
+@journal.atomic
+def _construction_parent(db, sid, p, q, special):
+    """Регистрирует оптимальное основание конструкции, в том числе в старом реестре.
+
+    @param db Соединение с реестром.
+    @param sid Номер сессии.
+    @param p Задача основания с известным оптимумом два.
+    @param q Сводная задача, в которой конструкция достигает нижней границы.
+    @param special Пара из хорд и переходов или None для случая одного цикла дополнения.
+    @return Задача R для канонического стартового колеса.
+    """
+    n, k, w = q["n"], q["k"], q["w"]
+    if special is None:
+        h = core.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})["chords"]
+    else:
+        h = special[0]
+    witness = verified(n, k, 1, 0, h, (), 2)
+    ref = dbs.remember(db, n, k, witness[0], 2)
+    if not one(db, "SELECT 1 FROM graphs WHERE task=? AND wheel=?", p["id"], ref):
+        dbs.publish(db, sid, p, [witness], "Конструкция", 0, {})
+    return dbs.ensure(db, sid, n, k, w, 1, ref, q["id"])
+
+
+def _selected(n, k, w):
+    """Задаёт основание совместной конструкции и ожидаемый диаметр цилиндра."""
+    special = layer_blocks.candidate(n, k, w)
+    if not special and n >= 4 * (w - 1) - 2:
+        return layer_coloring.candidate(n, k, w), 4
+    return special, 3
+
+
 def parent_task(db, sid, q, catalog):
     """Выбирает или регистрирует ветвь R для одного из лучших оснований задачи Q.
 
@@ -74,6 +105,21 @@ def parent_task(db, sid, q, catalog):
     p = task(db, q["parent"])
     if not p["ub"]:
         return None
+    special, goal = None, 3
+    if not q["proved"] and q["l"] == 1:
+        special, goal = _selected(q["n"], q["k"], q["w"])
+    if special or (
+        not q["proved"]
+        and layer_design.applies(q["n"], q["k"], q["w"], q["l"])
+        and layer_design.design((q["n"],))
+    ):
+        # У другого оптимального основания минимум R может быть строго больше Q.
+        r = _construction_parent(db, sid, p, q, special)
+        if not r["ub"] or r["ub"] > goal:
+            return r
+        dbs.refresh(db, sid, q)
+        if not catalog:
+            return None
     h = one(
         db,
         """SELECT g.wheel FROM graphs g WHERE g.task=? AND g.d=? AND NOT EXISTS
@@ -112,6 +158,18 @@ def isomorphism(n, h1, h2):
     @param h2 Хорды второго основания.
     """
     # Любой изоморфизм H даёт биекцию F2, коммутирующую с перестановками копий.
+    if n >= 6 and 2 * len(h1) == 2 * len(h2) == n * (n - 5):
+        # При K=N−3 дополнения изоморфны в точности при совпадении длин
+        # циклов с кратностями. В каждом цикле совмещаем два обхода по порядку.
+        left, right = (layer_design.complement_cycles(rebuild(n, n - 3, 1, 0, h)) for h in (h1, h2))
+        if tuple(map(len, left)) != tuple(map(len, right)):
+            return None
+        phi = [0] * n
+        for a, b in zip(left, right, strict=True):
+            for i, j in zip(a, b, strict=True):
+                phi[i] = j
+        return tuple(phi)
+
     import networkx as nx
 
     a = nx.Graph(ring(n) + h1)
@@ -130,7 +188,7 @@ def transfer(db, t, h):
     @param h Хорды фиксированного колеса в локальной нумерации.
     """
     n = t["n"]
-    if not t["parent"] or n > 10:
+    if not t["parent"] or (n > 10 and (t["k"] != n - 3 or n * t["w"] > 64)):
         return
     rows = db.execute(
         """SELECT id,ref,ub,graphs FROM tasks WHERE parent=? AND id!=? AND complete
@@ -208,8 +266,20 @@ def prepare(db, sid, t, cfg, ms):
     linked = None
     key = "construct"
     joint = False
-    if not t["ub"] or implicit:
-        if not implicit and w > 1 and cfg.get("reuse", True):
+    # В прежних реестрах повторяем конструкцию при улучшении верхней границы
+    # или новом доказательстве уже достигнутой четвёрки. Ветви DFS сохраняются.
+    improve = False
+    if t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
+        cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
+        improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
+    elif t["ub"] and t["ub"] > 3 and not t["proved"] and l == 1 and w >= 4:
+        # Используем новое основание, только если оно совпадает с фиксированным.
+        special, goal = _selected(n, k, w)
+        if special and t["ub"] > goal:
+            base = tuple(core.canon(n, 1, special[0]))
+            improve = base == pairs(h)
+    if not t["ub"] or implicit or improve:
+        if not implicit and not improve and w > 1 and cfg.get("reuse", True):
             linked = transfer(db, t, h)
             if linked:
                 key = "transfer"
@@ -243,7 +313,7 @@ def prepare(db, sid, t, cfg, ms):
             raise ValueError("Точный перебор ограничен NW≤64")
     state, seed = checkpoint(db, t["id"], key, seed=seed)
     e = ()
-    if t["ub"] and not state and key != "exact":
+    if t["ub"] and not state and key != "exact" and not improve:
         obj = graph(db, t["id"])
         h = obj["chords"]
         e = obj["external"]
@@ -323,6 +393,22 @@ def expand(db, jobs, slots):
     return result
 
 
+def _block_edges(n, k, w, h):
+    """Переносит переходы на фиксированное основание только при совпадении хорд."""
+    if layer_pairs.applies(n, k, w, 1):
+        return layer_pairs.construct(n, w, h)
+    special, _ = _selected(n, k, w)
+    if special:
+        if pairs(special[0]) == pairs(h):
+            return special[1]
+        base, edges = canonical(n, w, *special)
+        if base == pairs(h):
+            return edges
+    if n == 2 * w - 1 and k == n - 3:
+        return layer_odd.fallback(n, w, h)
+    return layer_blocks.construct(n, k, w, h)
+
+
 def work(job):
     """Выполняет вычислительную часть задания без публикации результатов.
 
@@ -374,7 +460,11 @@ def work(job):
         opt = {"nodes": job["nodes"]} if job["nodes"] else {}
         if "anchor_length" in job:
             opt["anchor_length"] = job["anchor_length"]
-        out = core.exact(n, k, w, l, h, t["ub"], job["ms"], job["limit"], job["state"], opt)
+        from . import six_catalog
+
+        out = six_catalog.batch(job)
+        if out is None:
+            out = core.exact(n, k, w, l, h, t["ub"], job["ms"], job["limit"], job["state"], opt)
         stats = dict(out["stats"], nodes=out["nodes"], leaves=out["leaves"], pruned=out["pruned"])
         done = out["done"]
         if not done:
@@ -385,6 +475,35 @@ def work(job):
         method = "Неявный каталог"
         results = [verified(n, k, w, l, h, virtual_at(n, l, 0), 3 if l == 1 and k < n - 1 else 2)]
         done = True
+    elif key == "construct" and not job["state"] and layer_design.applies(n, k, w, l):
+        method = "Конструкция"
+        e, stats = layer_lift.construct(n, k, w, h)
+        witness = verified(n, k, w, l, h, e, 3 if stats["design"] == "found" else None)
+        if witness[2] > 4:
+            raise ValueError("Нарушена оценка диаметра для доминирующих пар")
+        results = [witness]
+    elif (
+        key == "construct"
+        and not job["state"]
+        and l == 1
+        and w >= 4
+        and (edges := _block_edges(n, k, w, h)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="layer_blocks")
+        results = [verified(n, k, w, l, h, edges)]
+    elif (
+        key == "construct"
+        and not job["state"]
+        and l == 1
+        and w >= 4
+        and job["cap"] == 2
+        and t["lb"] >= 4
+        and (edges := layer_coloring.construct(n, k, w, h)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="layer_coloring")
+        results = [verified(n, k, w, l, h, edges, 4)]
     else:
         initial = key == "construct"
         method = "Конструкция" if initial else key

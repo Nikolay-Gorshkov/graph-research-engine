@@ -692,7 +692,9 @@ def _publish_checked(db, sid, t, results, method, elapsed, stats, done, implicit
             _, added = _insert(db, sid, t, h, e, d, metrics)
             count += added
             ub = d
-    if t["attempts"] and not done:
+    # Новая конструкция может улучшить старую запись R, для которой с тех пор
+    # появились дополнительные правила. Пересчёт не закрывает открытый перебор.
+    if t["attempts"] and not done and method != "Конструкция":
         lb, cert = t["lb"], json.loads(t["cert"])
     else:
         lb, cert = lower(db, t)

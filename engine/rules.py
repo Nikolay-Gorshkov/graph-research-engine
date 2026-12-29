@@ -1,5 +1,6 @@
 """Воспроизводимые целочисленные границы. В сертификате всегда указана область."""
 
+from . import layer_design
 from .verify import _edges, metrics, rebuild, validate
 
 ## Описания правил, области применения и ссылки на обоснования.
@@ -35,6 +36,15 @@ rule("returns", "QR", "Неизбежные возвраты во внутрен
 rule("far", "QR", "Дальние пары требуют двух внешних рёбер", "4.1")
 rule("overlap", "QR", "Вогнутая оценка покрытия замкнутыми окрестностями", "4.2")
 rule("family", "QR", "Три копии, N=4K+6, K≥8, 2≤L≤4", "4.4")
+rule("four_layers", "QR", "Равенство в подсчёте путей при W=4, L=3, N=2K+3", "4.5")
+rule("layer_groups", "QR", "Необходимые размеры групп при L=1 и диаметре три", 9)
+rule("triple_count", "QR", "Невозможна двукратная система троек при W≡2 по модулю 3", 9)
+rule("link_cycles", "R", "Тип циклов дополнения несовместим с системой троек", 9)
+rule("odd_cycles", "R", "Нечётные компоненты дополнения при N=2W−1, K=N−3", 9)
+rule("group_capacity", "QR", "Недостаточно переходов даже при выборе наименьшей группы", 9)
+rule("near_capacity", "QR", "Размеры групп и разрезы при K=2W−4", 9)
+rule("layer_support", "QR", "Расстояния и сравнимость окрестностей смежности слоёв при L=1", 10)
+rule("cubic_order", "P", "Ограничения порядка кубического графа при диаметрах три и четыре", 2)
 rule("segments", "QR", "Разбиение маршрута на внутренние отрезки", 5)
 rule("monotone_l", "QR", "При W=2 добавление совершенного паросочетания", 6)
 rule("energy", "R", "Целочисленная энергия дальних пар", "4.3")
@@ -178,6 +188,26 @@ def segment_bound(n, k, w, l, cap, t):
     return cross
 
 
+def group_possible(n, k, w, s):
+    """Проверяет необходимые условия для наименьшей группы при L=1, W≥4 и K<N−1.
+
+    @param n Число вершин в слое.
+    @param k Внутренняя степень.
+    @param w Число слоёв.
+    @param s Проверяемый размер наименьшей группы от 2 до ⌊N/(W−1)⌋.
+    """
+    t, h, e = w - 2, k - 1, n - (w - 1) * s
+    r = ((w - 3) * s + h - 1) // h
+    if (n - s) * r > k * s or (w - 3) * (2 * n - w * s) > h * h + w - 3:
+        return False
+    # Первое уменьшение требуемого числа соседей обходится в d вершин,
+    # каждое последующее в той же группе — в h.
+    c = (n - 2 * s + h - 1) // h
+    d = n - 2 * s - (c - 1) * h
+    g = t * c - min(t, e // d) - max(0, e - t * d) // h
+    return s * g + e * r <= k * s
+
+
 def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     """Получает нижнюю границу диаметра с перечнем применимых правил.
 
@@ -220,6 +250,10 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     if 2 * (k + l) >= n * w - 1:
         use("dense", 2)
     if w == 1:
+        if k == 3 and n == 22:
+            use("cubic_order", 4)
+        if k == 3 and 40 <= n <= 46:
+            use("cubic_order", 5)
         return lb, cert
     q, r = divmod(l, w - 1)
     target = n * (w - 1)
@@ -260,4 +294,43 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
         if cross >= target:
             break
         use("segments", lb + 1, cross=cross, cap=cap)
+    # Сначала воспроизводим прежние сертификаты, включая шаги segments.
+    if w == 4 and l == 3 and n == 2 * k + 3:
+        use("four_layers", 3)
+    if l == 1 and w >= 4:
+        if w > n * n + 1 or w == n * n or (w == n * n + 1 and n not in (7, 57)):
+            use("layer_support", 6)
+        elif (
+            w > 2 * n
+            or (w % 2 and 2 * (n - w // 2) ** 2 < n)
+            or (k < n - 1 and 2 * w > 3 * n)
+            or (k < n - 2 and 2 * w == 3 * n)
+        ):
+            use("layer_support", 5)
+        elif w > n + 1:
+            use("layer_support", 4)
+    if l == 1 and w >= 4 and k < n - 1:
+        if n < 2 * (w - 1) or k < 2 * w - 5 or (k == 2 * w - 5 and n != 2 * (w - 1)):
+            use("layer_groups", 4)
+        if n >= 2 * (w - 1) and "group_capacity" not in disabled:
+            if not any(group_possible(n, k, w, s) for s in range(2, n // (w - 1) + 1)):
+                use("group_capacity", 4)
+        if k == 2 * w - 4 and "near_capacity" not in disabled:
+            if n == 4 * (w - 1) and w != 5:
+                if cap == 2 or (h is not None and not far_graph(adj)):
+                    use("near_capacity", 4, cap=cap)
+            elif (n > 2 * w and n != 3 * (w - 1) and n != 4 * (w - 1)) or (n == 2 * w and w >= 5):
+                use("near_capacity", 4)
+        if n == 2 * w - 1 and k == n - 3 and h is not None and "odd_cycles" not in disabled:
+            lengths = tuple(map(len, layer_design.complement_cycles(adj)))
+            odd = sum(length % 2 for length in lengths)
+            if odd > 3 or (odd > 1 and 3 in lengths) or (w % 3 == 1 and (odd == 3 or 3 in lengths)):
+                use("odd_cycles", 4, cycles=list(lengths))
+        if layer_design.applies(n, k, w, l):
+            if w % 3 == 2:
+                use("triple_count", 4)
+            elif h is not None and "link_cycles" not in disabled:
+                lengths = tuple(map(len, layer_design.complement_cycles(adj)))
+                if layer_design.design(lengths) == ():
+                    use("link_cycles", 4, cycles=list(lengths))
     return lb, cert

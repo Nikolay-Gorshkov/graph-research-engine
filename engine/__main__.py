@@ -7,7 +7,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from . import __version__, archive, codec, planner, report, verify
+from . import __version__, archive, codec, free_cli, planner, report, verify
 from .control import Controller
 
 
@@ -21,7 +21,7 @@ def output(data):
 
 def parse():
     """Разбирает подкоманду и её параметры. Общий каталог задаётся перед именем команды."""
-    cli = argparse.ArgumentParser(prog="gre", description="Минимизация диаметра колёс и цилиндров")
+    cli = argparse.ArgumentParser(prog="gre", description="Минимизация диаметра колёс, цилиндров и блоков")
     cli.add_argument(
         "--root",
         type=Path,
@@ -30,6 +30,7 @@ def parse():
     )
     cli.add_argument("--version", action="version", version=__version__)
     commands = cli.add_subparsers(dest="command", required=True)
+    free_cli.register(commands)
     r = commands.add_parser("run", help="Вычислительная сессия")
     r.add_argument("--config", type=Path, help="Настройки JSON")
     for key, value in planner.DEFAULTS.items():
@@ -216,6 +217,8 @@ def main():
     """Выполняет команду и закрывает соединение с реестром после чтения."""
     a = parse()
     cmd = a.command
+    if cmd in free_cli.COMMANDS:
+        return free_cli.run(a)
     if cmd in ("run", "resume"):
         return run(a)
     if cmd == "construct":

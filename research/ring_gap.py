@@ -605,11 +605,13 @@ def minimum_with_mean(n: int) -> tuple[int, Fraction, list[int]]:
     return d, Fraction(best, n - 1), [step for total, step in sums if total == best]
 
 
-def _tori(m: int, p: int, q: int, a: int, b: int):
+def _tori(m: int, p: int, q: int, a: int, b: int, *, one_column: bool = False):
     """Восстанавливает все параметры HTG по трём осям и двум ориентациям."""
     # Ориентацию выбираем так, чтобы определитель в каждой системе был m.
     for x, y, u, v in ((p, q, a, b), (p - q, p, a - b, a), (-q, p - q, -b, a - b)):
         columns = gcd(y, v)
+        if one_column and columns != 1:
+            continue
         rows = 2 * m // columns
         # ys + vt = columns, откуда offset = xs + ut.
         if v:
@@ -624,8 +626,8 @@ def _tori(m: int, p: int, q: int, a: int, b: int):
 
 def _steps(m: int, p: int, q: int, a: int, b: int):
     """Из параметров одностолбцовых HTG восстанавливает шаги CR."""
-    for columns, rows, jump in _tori(m, p, q, a, b):
-        if columns == 1 and 3 <= jump <= rows // 2:
+    for _, rows, jump in _tori(m, p, q, a, b, one_column=True):
+        if 3 <= jump <= rows // 2:
             yield jump
 
 
@@ -637,43 +639,82 @@ def _haar_shifts(m: int, p: int, q: int, a: int, b: int) -> tuple[int, int, int]
     return 0, min(s, t), max(s, t)
 
 
-def _narrow_bases(m: int, d: int, p: int, t: int, left: int, right: int):
-    """Фиксирует p и просеивает пары по произведению (p−2q)(2a−p), §4."""
-    first = left + (4 * m - p * p - left) % (2 * p)
-    for product in range(first, right + 1, 2 * p):
-        k = (4 * p * d - 4 * m - p * p + product) // (2 * p)
-        if k < 0:
-            continue
-        if not product and p % 2 == 0 and m % (p // 2) == 0:
-            # При δ=0 интервал |s|≤2k и чётность a определяют все варианты.
-            q = p // 2
-            w = m // q
-            start = max(0, q - k)
-            for a in range(start + (w - start) % 2, min(q + k + 1, p), 2):
-                b = (w + a) // 2
-                if _covers(d, p, q, a, b):
-                    yield p, q, a, b
+def _product_bases(m: int, d: int, p: int, t: int, k: int, product: int):
+    """Восстанавливает все базисы с заданным произведением (p−2q)(2a−p), §4."""
+    if k < 0:
+        return
+    if not product and p % 2 == 0 and m % (p // 2) == 0:
+        # При δ=0 интервал |s|≤2k и чётность a определяют все варианты.
+        q = p // 2
+        w = m // q
+        start = max(0, q - k)
+        for a in range(start + (w - start) % 2, min(q + k + 1, p), 2):
+            b = (w + a) // 2
+            if _covers(d, p, q, a, b):
+                yield p, q, a, b
 
-        u = k * k + product
-        v = (t + k) ** 2 - product
-        if min(u, v) < 0:
-            continue
-        x, y = isqrt(u), isqrt(v)
+    u = k * k + product
+    v = (t + k) ** 2 - product
+    if min(u, v) < 0:
+        return
+    x = isqrt(u)
+    if product > 0 and (x - 1) ** 2 < product:
+        # Единственный возможный квадрат ((δ+s)/2)² равен x².
+        if x * x < product or x > t + k:
+            return
+        h = isqrt(x * x - product)
+        if h * h != x * x - product or (x - h - p) % 2:
+            return
+        start, stop, step = x - h, min(p, x + h), max(1, 2 * h)
+    else:
+        y = isqrt(v)
         # (δ−k)² ≤ u ≤ (δ+k)² и (δ−t−k)² ≤ v.
         start = max(1, k - x, x + (x * x < u) - k, t + k - y)
-        stop = min(p, k + x, t + k + y)
-        for delta in range(start + (p - start) % 2, stop + 1, 2):
-            if product % delta:
-                continue
-            s = product // delta
-            if (s + p) % 2:
-                continue
-            a = (s + p) // 2
-            if 0 <= a < p:
-                q = (p - delta) // 2
-                b, rem = divmod(m + q * a, p)
-                if not rem and _covers(d, p, q, a, b):
-                    yield p, q, a, b
+        start += (p - start) % 2
+        stop, step = min(p, k + x, t + k + y), 2
+    for delta in range(start, stop + 1, step):
+        if product % delta:
+            continue
+        s = product // delta
+        if (s + p) % 2:
+            continue
+        a = (s + p) // 2
+        if 0 <= a < p:
+            q = (p - delta) // 2
+            b, rem = divmod(m + q * a, p)
+            if not rem and _covers(d, p, q, a, b):
+                yield p, q, a, b
+
+
+def _period_ranges(m: int, d: int, bottom: int, top: int):
+    """До перебора p оставляет не более двух интервалов для каждого g, §5.1."""
+    e = d % 2
+    c = 3 * d + e
+    lower = (3 * c + _ceiling_root(48 * m - 3 * c * c) + 3) // 4
+    upper = min(c, 4 * d + 2 * e - _ceiling_root(4 * (d * d + d * e - m)))
+    if upper - lower > 3:
+        return None  # Для широкого диапазона дешевле просеивать по p.
+    ranges = []
+    for g in range(lower, upper + 1):
+        bound = 3 * (c - g) ** 2 + g * g - 12 * m
+        if bound < 0:
+            continue
+        radius = isqrt(bound)
+        first = max(bottom, g - 2 * d, (g - radius + 2) // 3)
+        last = min(top, (g + radius) // 3)
+        if first > last:
+            continue
+        hole = _ceiling_root(2 * d * g - 3 * d * d - 4 * m)
+        if not hole:
+            ranges.append((g, first, last))
+        else:
+            right = max(first, (g - d + hole + 1) // 2)
+            left = min(last, (g - d - hole) // 2)
+            if right <= last:
+                ranges.append((g, right, last))
+            if first <= left:
+                ranges.append((g, first, left))
+    return ranges
 
 
 def _bases(m: int, d: int):
@@ -681,6 +722,14 @@ def _bases(m: int, d: int):
     r, half = d // 2, (d + 1) // 2
     top = min(d, isqrt(4 * m // 3))
     bottom = max(1, (m - half * half + r - 1) // r)
+    if d * d + half * half < 2 * m:
+        ranges = _period_ranges(m, d, bottom, top)
+        if ranges is not None:
+            for g, first, last in ranges:
+                for p in range(last, first - 1, -1):
+                    product = p * (3 * p - 2 * g) + 4 * m
+                    yield from _product_bases(m, d, p, 2 * half - p, 2 * d + p - g, product)
+            return
     for p in range(top, bottom - 1, -1):
         gap = p - half
         slack = p * r + half * half - m
@@ -690,7 +739,10 @@ def _bases(m: int, d: int):
             left = -((slack // gap) ** 2)
             right = (t + slack // low) ** 2
             if right - left <= 6 * p:
-                yield from _narrow_bases(m, d, p, t, left, right)
+                first = left + (4 * m - p * p - left) % (2 * p)
+                for product in range(first, right + 1, 2 * p):
+                    k = (4 * p * d - 4 * m - p * p + product) // (2 * p)
+                    yield from _product_bases(m, d, p, t, k, product)
                 continue
         for q in range(p // 2, low - 1, -1):
             # Ограничиваем сдвиг a, затем решаем 2m = p(2b − a) + (p − 2q)a.
@@ -731,7 +783,6 @@ def _feasible(m: int, d: int):
 def _optimum(m: int, start: int, admissible) -> tuple[int, tuple[int, int, int, int]]:
     """Удваивает отступ и минимизирует по первому успешному набору решёток."""
     lo, hi = start - 1, start
-    step = max(1, (start - isqrt(4 * m // 3)) // 16)
     while True:
         best, winner = hi + 1, None
         for basis in _bases(m, hi):
@@ -747,7 +798,7 @@ def _optimum(m: int, start: int, admissible) -> tuple[int, tuple[int, int, int, 
             return best, winner
         if hi == m:
             raise AssertionError("Не найдено даже кольцо диаметра ≤ N/2")
-        lo, hi = hi, min(m, start + 2 * (hi - start) + step)
+        lo, hi = hi, min(m, start + 2 * (hi - start) + 1)
 
 
 def _search(n: int) -> tuple[int, int]:

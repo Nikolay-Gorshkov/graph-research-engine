@@ -12,7 +12,7 @@ from engine import verify
 def _bfs(adj):
     """Обычный обход из каждой вершины, без битовых операций."""
     hist = Counter()
-    eccentricities = []
+    diameter, radius = 0, len(adj)
     pair = None
     for source in range(len(adj)):
         dist = {source: 0}
@@ -25,13 +25,13 @@ def _bfs(adj):
         assert len(dist) == len(adj)
         hist.update(d for v, d in dist.items() if v > source)
         farthest = max(dist.values())
-        if not eccentricities or farthest > max(eccentricities):
+        radius = min(radius, farthest)
+        if farthest > diameter:
+            diameter = farthest
             pair = [source, max(v for v, d in dist.items() if d == farthest)]
-        eccentricities.append(farthest)
-    diameter = max(eccentricities)
     return dict(
         diameter=diameter,
-        radius=min(eccentricities),
+        radius=radius,
         pair=pair,
         diametral=hist[diameter],
         distances=dict(hist),
@@ -69,6 +69,19 @@ def test_first_compact_order(dense):
     reference = _bfs(verify.rebuild(n, k, 1, 0, chords))
     reference["chord_lengths"] = {length: n for length in range(2, k // 2 + 1)}
     assert verify.check(n, k, 1, 0, iter(chords)) == reference
+
+
+def test_repeated_layers():
+    n = 25
+    h = [(i, (i + s) % n) for s in (2, 5) for i in range(n)]
+    e = [(a * n + i, b * n + i) for a, b in combinations(range(4), 2) for i in range(n)]
+    adj = verify.rebuild(n, 6, 4, 3, h, e)
+    full = [(u, v) for u, row in enumerate(adj) for v in row if u < v]
+    reference = _bfs(adj)
+    reference["chord_lengths"] = {2: n, 5: n}
+    assert verify.check(n, 6, 4, 3, h, e) == verify.check(n, 6, 4, 3, h, e, full=full) == reference
+    with pytest.raises(ValueError):
+        verify.check(n, 6, 4, 3, h, e, full=full[:-1])
 
 
 def test_disconnected_layers():

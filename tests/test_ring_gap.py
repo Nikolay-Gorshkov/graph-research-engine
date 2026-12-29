@@ -91,6 +91,19 @@ def test_square_gap_bound_and_exact_family():
             assert next(ring_gap._bases(m, bound - 1), None) is None
 
 
+def test_haar_bound_in_square_family():
+    """Проверяет обе чётности, явный циклический фактор и оптимальные тройки."""
+    for w in (2, 3, 5, 8, 10**80, 10**80 + 1):
+        u = 1 + w % 2
+        for j in (w * w, 2 * w * w, 2 * w * w + 1):
+            m, d = j * (3 * j + 2 * w), 2 * j + w
+            shifts = ring_gap._haar_shifts(m, 2 * j, j, j + 2 * u, d + u)
+            best, triples = ring_gap.haar_minima(2 * m)
+            assert ring_gap.htg_minima(2 * m)[0] == d <= best
+            assert best <= ring_gap.haar_diameter(m, shifts) <= d + u
+            assert triples and all(ring_gap.haar_diameter(m, s) == best for s in triples)
+
+
 def test_two_extra_and_separation():
     """Проверяет все базисы ниже объявленных минимумов на умеренных примерах."""
     for w in range(5, 54, 4):
@@ -648,3 +661,81 @@ def test_prescribed_odd_gap():
         assert data["haar"] == 2 * j + w + 1
         assert ring_gap.separation_certificate(r, j, w)
         assert ring_gap.diameter(n, data["step"]) == data["cr"]
+
+
+def test_full_search_from_order_alone(monkeypatch):
+    """Поиск получает только N, без подсказки разрыва и построенного свидетеля."""
+    for r in (1, 2, 3, 10, 31, 100):
+        data = ring_gap.exact_separation(r)
+        n = data["n"]
+        d, steps = ring_gap.all_minima(n)
+        assert d == data["cr"] and data["step"] in steps
+        assert ring_gap.haar_minima(n)[0] == data["haar"] == d - r
+        assert ring_gap.htg_minima(n)[0] == data["htg"]
+        assert steps == sorted(set(steps))
+        assert all(ring_gap.diameter(n, c) == d for c in steps)
+
+    # При w=10^50 старый цикл пробовал порядка w абсцисс для полного ответа.
+    calls = 0
+    original = ring_gap._product_bases
+
+    def counted(*args):
+        nonlocal calls
+        calls += 1
+        yield from original(*args)
+
+    monkeypatch.setattr(ring_gap, "_product_bases", counted)
+    w = 10**50
+    j = w * w
+    n = 2 * j * (3 * j + 2 * w)
+    d, steps = ring_gap.all_minima(n)
+    assert 0 < calls <= 3
+    assert d == 2 * j + w + 1 and len(steps) == 4
+    assert all(ring_gap.diameter(n, c) == d for c in steps)
+
+
+def test_complete_square_family_by_difference_of_squares():
+    """Независимо перечисляет ν и знаки корня вместо перебора делителей δ."""
+    from math import isqrt
+
+    for j, w in ((125202, 342), (10**12, 10**6), (10**30 + 1, 10**10)):
+        m = j * (3 * j + 2 * w)
+        for r in range(1, 6):
+            d = 2 * j + w + r
+            expected = []
+            for x in range(2 * r + 1):
+                p = 2 * j - x
+                k = 2 * r - x
+                for nu in range(-k, k + 1, 2):
+                    square = x * (3 * x + 4 * w) + nu * nu
+                    root = isqrt(square)
+                    if root * root != square:
+                        continue
+                    for v in {root, -root}:
+                        delta, s = v + nu, v - nu
+                        if not 0 <= delta <= p or (p - delta) % 2:
+                            continue
+                        q, a, b = (p - delta) // 2, (p + s) // 2, d - (k + nu) // 2
+                        if 0 <= a < p and ring_gap._covers(d, p, q, a, b):
+                            expected.append((p, q, a, b))
+            assert sorted(ring_gap._bases(m, d)) == sorted(expected)
+
+
+def test_speed_script_uses_pinned_revisions(monkeypatch):
+    """Проверяет выбор ревизии без требования иметь историю Git в поставке тестов."""
+    from research import check_ring_speed
+
+    commands = []
+
+    def show(args, cwd):
+        commands.append(args)
+        return b"from . import chordal"
+
+    monkeypatch.setattr(check_ring_speed.subprocess, "check_output", show)
+    assert check_ring_speed._reference().chordal is chordal
+    assert check_ring_speed._reference("15a96db").chordal is chordal
+    assert commands[0][-1].startswith("8830210")
+    assert commands[1][-1].startswith("15a96db")
+    with pytest.raises(KeyError):
+        check_ring_speed._reference("HEAD")
+    assert len(commands) == 2

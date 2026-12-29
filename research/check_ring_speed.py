@@ -1,4 +1,4 @@
-"""Сравнение полного перебора базисов и всех минимумов CR с ревизией 8830210."""
+"""Сравнение полного перебора базисов и всех минимумов CR с закреплёнными ревизиями."""
 
 import argparse
 import random
@@ -15,16 +15,21 @@ else:
 
 
 REFERENCE = "88302109d3587f747b4c36a63ce5c970946b77c0"
+BASELINES = {
+    "8830210": REFERENCE,
+    "15a96db": "15a96db0d342d5ef4089adf8e3c3457c0452eb5a",
+}
 
 
-def _reference() -> ModuleType:
+def _reference(baseline: str = "8830210") -> ModuleType:
     """Загружает зафиксированную ревизию, не меняя файлы в рабочей копии."""
-    path = f"{REFERENCE}:research/ring_gap.py"
+    path = f"{BASELINES[baseline]}:research/ring_gap.py"
     source = subprocess.check_output(
         ["git", "--no-replace-objects", "show", path], cwd=Path(__file__).resolve().parents[1]
     )
     module = ModuleType("ring_gap_reference")
     module.__file__ = path
+    module.__package__ = __package__
     exec(compile(source, path, "exec"), module.__dict__)
     return module
 
@@ -65,14 +70,15 @@ def _compare_minima(old: ModuleType, n: int, repeat: int):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", choices=BASELINES, default="8830210", help="ревизия для сравнения")
     parser.add_argument("orders", type=int, nargs="*", default=[10**k for k in range(8, 13)])
     parser.add_argument("--repeat", type=int, default=3, help="сколько раз запускать каждую версию")
     args = parser.parse_args()
     if args.repeat < 1 or any(n < 6 or n % 2 for n in args.orders):
         parser.error("Нужны положительное число повторов и чётные N ≥ 6")
-    old = _reference()
+    old = _reference(args.baseline)
     print(f"Совпали все базисы на {_compare_bases(old)} парах (m,d). Повторов на порядок: {args.repeat}")
-    print("N D шагов 8830210_мс текущая_мс ускорение")
+    print(f"N D шагов {args.baseline}_мс текущая_мс ускорение")
     for n in args.orders:
         diameter, count, before, after = _compare_minima(old, n, args.repeat)
         print(f"{n} {diameter} {count} {before:.4f} {after:.4f} {before / after:.2f}x")

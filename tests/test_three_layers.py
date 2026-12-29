@@ -73,3 +73,46 @@ def test_three_layers_solver(tmp_path, k):
         assert t["proved"] and not t["complete"]
         assert t["lb"] == t["ub"] == (2 if k % 4 in (0, 3) else 3)
         audit.audit(db)
+
+
+@pytest.mark.parametrize(
+    ("n", "k"),
+    [(4, 3), (6, 3), (7, 4), (8, 4), (9, 4), (10, 6), (11, 6), (12, 9), (17, 8), (24, 12), (33, 22)],
+)
+def test_dense_solver(tmp_path, n, k):
+    """Проверяет границу N≤2K+1 через реальный путь P → Q → R и аудит реестра."""
+    cfg = dict(engine="auto", strategy="proof", batch=64, seed=20261229)
+    with archive.writer(tmp_path) as db, db:
+        db.execute("INSERT INTO sessions(id,started,status) VALUES(1,'test','running')")
+        p = archive.ensure(db, 1, n, k)
+        start = solver.prepare(db, 1, p, cfg, 0)
+        solver.commit(db, 1, start, solver.work(start))
+        q = archive.ensure(db, 1, n, k, 3, 2, parent=p["id"])
+        job = solver.prepare(db, 1, q, cfg, 0)
+        assert job["key"] == "construct"
+        solver.commit(db, 1, job, solver.work(job))
+        t = archive.task(db, q["id"])
+        assert t["proved"] and t["lb"] == t["ub"] == 2
+        audit.audit(db)
+
+
+@pytest.mark.parametrize(
+    ("n", "k", "w", "l"),
+    [(8, 3, 4, 3), (10, 4, 5, 5), (10, 4, 5, 17), (8, 4, 5, 7), (9, 4, 6, 9), (11, 6, 5, 8), (9, 4, 4, 27)],
+)
+def test_involution_lift_solver(tmp_path, n, k, w, l):
+    """Проверяет полную цепочку с канонизацией до и после расширения между слоями."""
+    cfg = dict(engine="auto", strategy="proof", batch=64, seed=20261229)
+    with archive.writer(tmp_path) as db, db:
+        db.execute("INSERT INTO sessions(id,started,status) VALUES(1,'test','running')")
+        p = archive.ensure(db, 1, n, k)
+        start = solver.prepare(db, 1, p, cfg, 0)
+        solver.commit(db, 1, start, solver.work(start))
+        q = archive.ensure(db, 1, n, k, w, l, parent=p["id"])
+        job = solver.prepare(db, 1, q, cfg, 0)
+        out = solver.work(job)
+        assert out["stats"]["construction"] == "three_layers"
+        solver.commit(db, 1, job, out)
+        t = archive.task(db, q["id"])
+        assert t["proved"] and t["lb"] == t["ub"] == 2
+        audit.audit(db)

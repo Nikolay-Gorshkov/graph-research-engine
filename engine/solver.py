@@ -7,6 +7,8 @@ from functools import lru_cache
 from . import _native as core
 from . import archive as dbs
 from . import (
+    cover_pairs,
+    dihedral,
     flip_pairs,
     journal,
     layer_blocks,
@@ -15,7 +17,9 @@ from . import (
     layer_lift,
     layer_odd,
     layer_pairs,
+    three_dense,
     three_layers,
+    three_odd,
 )
 from .archive import checkpoint, graph, one, task, wheel
 from .codec import all_edges, pairs, ring, virtual_at
@@ -37,22 +41,13 @@ def canonical(n, w, h, e):
     if w == 1:
         return h, ()
     if raw != h:
-        for step in (1, -1):
-            for start in range(n):
-                pi = [(step * i + start) % n for i in range(n)]
-                if pairs((pi[a], pi[b]) for a, b in raw) == h:
+        pi = dihedral.mapping(n, raw, h)
 
-                    def apply(a):
-                        """Меняет локальный номер вершины, сохраняя номер её слоя."""
-                        return a // n * n + pi[a % n]
+        def apply(a):
+            """Меняет локальный номер вершины, сохраняя номер её слоя."""
+            return a // n * n + pi[a % n]
 
-                    e = [(apply(a), apply(b)) for a, b in e]
-                    break
-            else:
-                continue
-            break
-        else:
-            raise ValueError("Не найден перенос нумерации")
+        e = [(apply(a), apply(b)) for a, b in e]
     return h, tuple(core.canon(n, w, e))
 
 
@@ -96,10 +91,29 @@ def _construction_parent(db, sid, p, q, special):
     return dbs.ensure(db, sid, n, k, w, q["l"], ref, q["id"])
 
 
+def _pair_family(n, k, w, l):
+    """Область построения на инволюциях, включая точную тройку диаметра три."""
+    return (
+        w >= 3
+        and l >= w - 1
+        and k < n - 1
+        and (n <= 2 * k + 1 or (n == 2 * k + 2 and (k % 4 in (0, 3) or (w, l) == (3, 2))))
+    )
+
+
+def _three_choice(n, k):
+    """Заготовка из трёх слоёв в общей нумерации основания."""
+    if n <= 2 * k:
+        return three_dense.candidate(n, k), 2
+    if n == 2 * k + 1:
+        return three_odd.candidate(n, k), 2
+    return three_layers.candidate(n, k), 2 if k % 4 in (0, 3) else 3
+
+
 def _selected(n, k, w, l=1):
     """Задаёт основание совместной конструкции и ожидаемый диаметр цилиндра."""
-    if (w, l) == (3, 2):
-        return three_layers.candidate(n, k), 2 if k % 4 in (0, 3) else 3
+    if _pair_family(n, k, w, l):
+        return _three_choice(n, k)
     if l != 1:
         return None, 3
     special = layer_blocks.candidate(n, k, w)
@@ -286,10 +300,11 @@ def prepare(db, sid, t, cfg, ms):
     if t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
-    elif t["ub"] and t["ub"] > 2 and not t["proved"] and (w, l) == (3, 2) and n == 2 * k + 2:
-        improve = t["ub"] > 3 and cap == 2
-        if cap == 2 and t["ub"] == 3 and k % 4 in (0, 3):
-            improve = _three_edges(n, k, h, cap) is not None
+    elif t["ub"] and t["ub"] > 2 and not t["proved"] and _pair_family(n, k, w, l):
+        if (w, l) == (3, 2) and n == 2 * k + 2 and t["ub"] > 3:
+            improve = cap == 2
+        elif n <= 2 * k + 1 or k % 4 in (0, 3):
+            improve = _three_edges(n, k, h, cap, w, l) is not None
     elif t["ub"] and t["ub"] > 3 and not t["proved"] and l == 1 and w >= 4:
         # Используем новое основание, только если оно совпадает с фиксированным.
         special, goal = _selected(n, k, w)
@@ -411,21 +426,32 @@ def expand(db, jobs, slots):
     return result
 
 
-def _three_edges(n, k, h, cap):
+def _three_edges(n, k, h, cap, w=3, l=2):
     """Сохраняет H. Для большого основания используем явный пример лишь при совпадении."""
     if cap != 2:
         return None
-    if k % 4 in (1, 2):
-        return flip_pairs.edges(n, range(n))
-    if n <= 80:
-        perm = flip_pairs.find(rebuild(n, k, 1, 0, h))
-        if perm is not None:
-            return flip_pairs.edges(n, perm or range(n))
-    example = three_layers.candidate(n, k)
+    if n == 2 * k + 2:
+        if k % 4 in (1, 2):
+            return flip_pairs.edges(n, range(n))
+        if n <= 80:
+            perm = flip_pairs.find(rebuild(n, k, 1, 0, h))
+            if perm == () and (w, l) != (3, 2):
+                return None
+            if perm is not None:
+                return flip_pairs.edges(n, perm or range(n))
+    example, _ = _three_choice(n, k)
+    if example is None:
+        return None
     if pairs(h) == example[0]:
         return example[1]
     base, edges = canonical(n, 3, *example)
-    return edges if base == pairs(h) else None
+    if base == pairs(h):
+        return edges
+    if n <= 40 and n <= 2 * k + 1:
+        perm = cover_pairs.find(rebuild(n, k, 1, 0, h))
+        if perm:
+            return flip_pairs.edges(n, perm)
+    return None
 
 
 def _block_edges(n, k, w, h):
@@ -513,10 +539,13 @@ def work(job):
     elif (
         key == "construct"
         and not job["state"]
-        and (w, l) == (3, 2)
-        and n == 2 * k + 2
-        and (edges := _three_edges(n, k, h, job["cap"])) is not None
+        and _pair_family(n, k, w, l)
+        and (edges := _three_edges(n, k, h, job["cap"], w, l)) is not None
     ):
+        if (w, l) != (3, 2):
+            from .extend_pairs import expand as extend_layers
+
+            edges = extend_layers(n, w, l, edges)
         method = "Конструкция"
         stats = dict(construction="three_layers")
         results = [verified(n, k, w, l, h, edges)]

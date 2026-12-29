@@ -92,7 +92,7 @@ def _construction_parent(db, sid, p, q, special):
 
     @param db Соединение с реестром.
     @param sid Номер сессии.
-    @param p Задача основания с известным оптимумом один или два.
+    @param p Задача основания с известным оптимумом.
     @param q Сводная задача, в которой конструкция достигает нижней границы.
     @param special Пара из хорд и переходов или None для случая одного цикла дополнения.
     @return Задача R для канонического стартового колеса.
@@ -102,7 +102,9 @@ def _construction_parent(db, sid, p, q, special):
         h = core.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})["chords"]
     else:
         h = special[0]
-    witness = verified(n, k, 1, 0, h, (), 1 if k == n - 1 else 2)
+    from . import rules
+
+    witness = verified(n, k, 1, 0, h, (), rules.bound(n, k)[0])
     ref = dbs._remember_verified(db, n, k, witness[0], witness[2])
     if not one(db, "SELECT 1 FROM graphs WHERE task=? AND wheel=?", p["id"], ref):
         dbs.publish(db, sid, p, [witness], "Конструкция", 0, {})
@@ -180,6 +182,8 @@ def _selected(n, k, w, l=1):
         return sparse_layers.candidate(n, k, w, l), 3
     if l != 1:
         return None, 3
+    if four := unequal_groups.four_candidate(n, k, w):
+        return four, 4
     if w > n and k < n - 2 and (four := support_bound.four_candidate(n, k, w)):
         return four, 4
     special = layer_blocks.candidate(n, k, w) or unequal_groups.candidate(n, k, w)
@@ -188,7 +192,7 @@ def _selected(n, k, w, l=1):
     return special, 3
 
 
-def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
+def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False, free_base=False):
     """Строит один свидетель без канонизации, реестра, отжига и вывода о полноте."""
     from . import rules
     from .extend_pairs import expand as extend_layers
@@ -198,6 +202,12 @@ def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
     if w < 2 or n * w > 4096:
         raise ValueError("Для построения цилиндра нужны W≥2 и NW≤4096")
     record = dict(n=n, k=k, w=w, l=l)
+    if free_base:
+        if fixed_bipartite:
+            raise ValueError("Нельзя одновременно фиксировать и свободно выбирать основание")
+        # Этот вариант не участвует в публикации Q. В границе разрешаем
+        # произвольное основание, даже если наш пример оптимален сам по себе.
+        record["scope"] = "free"
     if fixed_bipartite:
         if n != 2 * k:
             raise ValueError("Для K_{m,m} требуется N=2K")
@@ -218,6 +228,8 @@ def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
         if e is None:
             return dict(record, status="unknown", proved=False)
         example = h, e
+    elif free_base and l == 1 and (alternative := unequal_groups.nonoptimal_candidate(n, k, w)):
+        example = alternative
     elif w == 2 and n <= 2 * k + 1 and k < n - 1:
         example = prism.candidate(n, k, l)
     else:
@@ -239,7 +251,7 @@ def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
         return dict(record, status="unknown", proved=False)
     cap = check(n, k, 1, 0, h)["diameter"]
     d = check(n, k, w, l, h, e)["diameter"]
-    lb, cert = rules.bound(n, k, w, l, cap, h if fixed_bipartite else None)
+    lb, cert = rules.bound(n, k, w, l, None if free_base else cap, h if fixed_bipartite else None)
     parent = rules.bound(n, k)[0]
     if lb > d or parent > cap:
         raise ValueError("Противоречие между границей и проверенным примером")
@@ -249,7 +261,7 @@ def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
         base_proved=parent == cap,
         diameter=d,
         lower_bound=lb,
-        proved=lb == d and parent == cap,
+        proved=lb == d and (free_base or parent == cap),
         certificate=cert,
     )
     if include_edges:

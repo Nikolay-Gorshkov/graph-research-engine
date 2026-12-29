@@ -2,10 +2,11 @@
 
 from itertools import combinations
 
-from engine import layer_blocks, unequal_groups
+from engine import layer_blocks, rules, unequal_groups
 
 
 def _check(n, k, w, h, e):
+    assert not unequal_groups.impossible(n, k, w)
     # Собираем граф без engine.verify и обходим его из каждой вершины.
     base = [{(v - 1) % n, (v + 1) % n} for v in range(n)]
     for x, y in h:
@@ -139,3 +140,87 @@ def test_open_cases():
     assert unequal_groups.candidate(12, 5, 3) is None
     assert unequal_groups.candidate(44, 4, 6) is None
     assert unequal_groups.candidate(16, 15, 4) is None
+
+
+def test_impossible():
+    # На всём диапазоне усиливает прежнее условие, не отсекает решения.
+    wins = 0
+    for n in range(9, 49):
+        for w in range(4, n // 2 + 2):
+            for k in range(3, n - 1):
+                if n * w % 2 or n * k % 2:
+                    continue
+                old = not any(rules.group_possible(n, k, w, s) for s in range(2, n // (w - 1) + 1))
+                new = unequal_groups.impossible(n, k, w)
+                assert not old or new
+                if new:
+                    wins += int(not old)
+                    assert layer_blocks.candidate(n, k, w) is None
+                    assert unequal_groups.candidate(n, k, w) is None
+    assert wins > 0
+    assert not unequal_groups.impossible(56, 12, 5)
+
+
+def _diameters(n, k, layers, h, e):
+    diameters = []
+    for w in (1, layers):
+        graph = [set() for _ in range(w * n)]
+
+        def edge(u, v):
+            graph[u].add(v)
+            graph[v].add(u)
+
+        for i in range(w):
+            for x in range(n):
+                edge(i * n + x, i * n + (x + 1) % n)
+            for x, y in h:
+                edge(i * n + x, i * n + y)
+        if w > 1:
+            for u, v in e:
+                assert u // n != v // n
+                edge(u, v)
+        assert all(len(row) == k + (w > 1) for row in graph)
+        diameter = 0
+        for x in range(len(graph)):
+            reached = {x}
+            d = 0
+            while len(reached) < len(graph):
+                nxt = reached | set().union(*(graph[y] for y in reached))
+                assert reached != nxt
+                reached = nxt
+                d += 1
+            diameter = max(diameter, d)
+        diameters.append(diameter)
+    return tuple(diameters)
+
+
+def test_four():
+    assert rules.group_possible(48, 7, 4, 16)
+    assert unequal_groups.impossible(48, 7, 4)
+    h, e = unequal_groups.four_candidate(48, 7, 4)
+    assert unequal_groups.four_candidate(48, 7, 5) is None
+    assert _diameters(48, 7, 4, h, e) == (3, 4)
+
+
+def test_square():
+    for m, r in ((5, 3), (6, 3), (6, 4), (7, 4)):
+        n, k, w = m * r * r, (m - 1) * r, m + 1
+        assert unequal_groups.square_impossible(n, k, w)
+        assert not unequal_groups.impossible(n, k, w)
+        assert _diameters(n, k, w, *unequal_groups.four_candidate(n, k, w)) == (2, 4)
+    # При r=2 исключительная конструкция (16,6,5) достигает трёх.
+    assert not unequal_groups.square_impossible(16, 6, 5)
+    # При m=4 составной порядок не даёт поля, сдвигов тоже недостаточно.
+    assert unequal_groups.four_candidate(64, 12, 5) is None
+
+
+def test_square_needs_optimal_base():
+    for r in (3, 5, 7):
+        m = (r + 3) // 2
+        args = m * r * r, (m - 1) * r, m + 1
+        assert unequal_groups.square_impossible(*args)
+        assert not unequal_groups.impossible(*args)
+        assert _diameters(*args, *unequal_groups.four_candidate(*args)) == (2, 4)
+        assert _diameters(*args, *unequal_groups.nonoptimal_candidate(*args)) == (3, 3)
+    assert unequal_groups.nonoptimal_candidate(486, 45, 7) is None  # r=9
+    assert unequal_groups.nonoptimal_candidate(45, 12, 6) is None  # лишние группы

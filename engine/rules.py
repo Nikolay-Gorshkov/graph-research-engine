@@ -9,6 +9,7 @@ from . import (
     prism,
     support_bound,
     tight_layers,
+    unequal_groups,
 )
 from .verify import _edges, metrics, rebuild, validate
 
@@ -63,6 +64,8 @@ rule("triple_count", "QR", "Невозможна двукратная систе
 rule("link_cycles", "R", "Тип циклов дополнения несовместим с системой троек", 9)
 rule("odd_cycles", "R", "Нечётные компоненты дополнения при N=2W−1, K=N−3", 9)
 rule("group_capacity", "QR", "Недостаточно переходов даже при выборе наименьшей группы", 9)
+rule("group_profiles", "QR", "Несовместимы степени и размеры групп внешних партнёров", "9.6")
+rule("square_groups", "QR", "Несовместимы пересечения окрестностей при D(H)=2", "9.6")
 rule("near_capacity", "QR", "Размеры групп и разрезы при K=2W−4", 9)
 rule("layer_support", "QR", "Расстояния и сравнимость окрестностей смежности слоёв при L=1", 10)
 rule("support_deficit", "QR", "Недостаток внешних связей при L=1 и K≤N−3", 10)
@@ -274,9 +277,9 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     degree = k + l
     defect = degree * degree + 1 - n * w
     excluded = defect == 1 or (defect == 0 and degree not in (3, 7, 57))
-    if defect == 2 and 6 <= degree <= 50:
-        use("defect_two", 3, degree=degree)
     if w == 1:
+        if defect == 2 and 6 <= degree <= 50:
+            use("defect_two", 3, degree=degree)
         if excluded:
             use("moore_two", 3, defect=defect)
         if k == 3 and n == 22:
@@ -402,6 +405,15 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
                 lengths = tuple(map(len, layer_design.complement_cycles(adj)))
                 if layer_design.design(lengths) == ():
                     use("link_cycles", 4, cycles=list(lengths))
+        if lb < 4 and "group_profiles" not in disabled and unequal_groups.impossible(n, k, w):
+            use("group_profiles", 4)
+        if (
+            lb < 4
+            and "square_groups" not in disabled
+            and unequal_groups.square_impossible(n, k, w)
+            and (cap == 2 or (h is not None and not far_graph(adj)))
+        ):
+            use("square_groups", 4, cap=cap)
     if lb <= 2 and l < w - 1 and n * (w - 1 - l) > (w - 1) * (l * l // 2):
         use("missing_layers", 3, deficit=l * l // 2)
     if (
@@ -413,4 +425,7 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
         and all((i ^ j) & 1 for i, row in enumerate(adj) for j in row)
     ):
         use("bipartite_layers", 3, part=k)
+    # Не менять выбор mu и состав шагов в старых сертификатах QR.
+    if lb < 3 and defect == 2 and 6 <= degree <= 50:
+        use("defect_two", 3, degree=degree)
     return lb, cert

@@ -6,6 +6,7 @@
  */
 #pragma once
 #include "search_graph.hpp"
+#include <random>
 
 namespace gre::search {
 /**
@@ -83,6 +84,92 @@ inline Edges cubic_binary(int n) {
 }
 
 /**
+ * @brief Дополняет цикл паросочетанием, избегая коротких циклов.
+ *
+ * Хорда разрешена только между вершинами на расстоянии больше r. Если такой
+ * свободной пары с данным концом нет, обмениваем одну далёкую хорду на две.
+ * Проверяем покрытие графа из двух концов ребра. Резервный двоичный граф
+ * сохраняет логарифмическую оценку даже при неудаче всех трёх попыток.
+ * @param[in] n Чётное число вершин, не меньше 134.
+ * @return Хорды колеса диаметра не больше 2 ceil(log2(n/2)) + 5.
+ */
+inline Edges cubic_growth(int n) {
+    const int r = std::min(6, int(std::bit_width(unsigned(n))) - 4);
+    const int limit = std::bit_width(unsigned(n / 2 - 1)) + 2;
+    std::vector<int> mate(n), available(n), seen(n), queue(n);
+    // Собственный генератор не изменяет состояние локального поиска.
+    std::mt19937 rng(20261229u + n);
+    int tick = 0;
+    // Источники лежат в начале очереди. Метки исключают очистку за O(n) на каждой хорде.
+    auto visit = [&](int size, int depth) {
+        ++tick;
+        for (int i = 0; i < size; ++i)
+            seen[queue[i]] = tick;
+        int head = 0;
+        for (int level = 0; level < depth && head < size && size < n; ++level) {
+            const int end = size;
+            while (head < end) {
+                int u = queue[head++];
+                for (int v : {u == 0 ? n - 1 : u - 1, u + 1 == n ? 0 : u + 1, mate[u]}) {
+                    if (v >= 0 && seen[v] != tick) {
+                        seen[v] = tick;
+                        queue[size++] = v;
+                    }
+                }
+            }
+        }
+        return size == n;
+    };
+    for (int trial = 0; trial < 3; ++trial) {
+        std::iota(available.begin(), available.end(), 0);
+        std::fill(mate.begin(), mate.end(), -1);
+        for (int i = n; i > 1; --i)
+            std::swap(available[i - 1], available[rng() % i]);
+        for (int rem = n; rem > 0; rem -= 2) {
+            int x = available[rem - 1], k = rem - 2;
+            queue[0] = x;
+            visit(1, r);
+            while (k >= 0 && seen[available[k]] == tick)
+                --k;
+            if (k >= 0) {
+                int y = available[k];
+                mate[x] = y;
+                mate[y] = x;
+                available[k] = available[rem - 2];
+            } else {
+                // Все свободные вершины близки к x. Вне двух шаров найдётся целая хорда.
+                int y = available[rem - 2];
+                queue[0] = x;
+                queue[1] = y;
+                visit(2, r);
+                int u = 0;
+                while (u < n && (mate[u] < 0 || seen[u] == tick || seen[mate[u]] == tick))
+                    ++u;
+                check(u < n, "Не найдена далёкая хорда");
+                int v = mate[u];
+                mate[x] = u;
+                mate[u] = x;
+                mate[y] = v;
+                mate[v] = y;
+            }
+        }
+        for (int k = 0; k < 8; ++k) {
+            queue[0] = n * k / 8;
+            queue[1] = queue[0] + 1;
+            if (visit(2, limit)) {
+                Edges chords;
+                chords.reserve(n / 2);
+                for (int i = 0; i < n; ++i)
+                    if (i < mate[i])
+                        chords.emplace_back(i, mate[i]);
+                return chords;
+            }
+        }
+    }
+    return cubic_binary(n);
+}
+
+/**
  * @brief Строит кубические колёса на 72–132 вершинах.
  *
  * Сначала проверяются короткие периоды, затем применяется общая цепь
@@ -135,11 +222,23 @@ inline Edges cubic_six(int n) {
  * @return Хорды колеса или пустой набор для перехода к хордальным кольцам.
  */
 inline Edges cubic_start(int n) {
-    if (n >= 282)
-        return cubic_binary(n);
-    if (n >= 72 && n <= 132)
+    if (n == 192)
+        return cubic_period(
+            n, {156, 17, 175, 96, 87, 66, 114, 126, 78, 180, 149, 105, 36, 12, 96, 43});
+    // Графы Exoo, Bhakar, Mizuno в нумерации по гамильтонову циклу.
+    if (n == 196)
+        return cubic_period(n, {118, 22, 53, 33, 146, 91, 78, 158, 163, 174, 50, 38, 105, 143});
+    if (n == 200)
+        return cubic_period(n, {77, 100, 123, 140, 87, 166, 100, 112, 89, 40,  155, 100, 130,
+                                60, 100, 45,  113, 70, 60,  88,  100, 34, 111, 140, 160});
+    if (n == 208)
+        return cubic_period(n, {27, 181, 192, 120, 104, 172, 198, 138, 42, 160, 33,  61,  16,
+                                48, 160, 70,  191, 175, 48,  88,  147, 36, 10,  104, 166, 17});
+    if (n >= 134)
+        return cubic_growth(n);
+    if (n >= 72)
         return cubic_six(n);
-    if (n < 16 || n > 132)
+    if (n < 16)
         return {};
     // Конфигурации на 16–20 вершинах найдены базовой версией GRE.
     if (n == 16)

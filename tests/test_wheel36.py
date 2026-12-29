@@ -8,7 +8,7 @@ import pytest
 from engine import _native
 from engine.rules import bound
 from engine.verify import metrics, rebuild
-from research import wheel36
+from research import check_cubic, wheel36
 
 
 def auto(n):
@@ -70,20 +70,33 @@ def test_cubic_order(n):
     assert all(step["id"] != "cubic_order" for step in bound(n, 4)[1])
 
 
-@pytest.mark.parametrize("n", (282, 284, 510, 512, 514, 1024, 4096))
-def test_binary(n):
+@pytest.mark.parametrize("n", (134, 254, 256, 282, 284, 510, 512, 514, 1024, 4096))
+def test_growth(n):
     chords, d = auto(n)
-    graph = rebuild(n, 3, 1, 0, chords)
-    m = n // 2
-    t = m - int(m % 2 == 0)
-    # Каждый двоичный переход ядра представлен ребром, в том числе два рёбра цикла.
-    for i in range(t):
-        assert 2 * (2 * i % t) + 1 in graph[2 * i]
-    assert d <= 2 * math.ceil(math.log2(t)) + 5
+    assert auto(n) == (chords, d)
+    assert check_cubic.growth(n, chords) == d
+    assert d < check_cubic.previous(n)
+    assert d <= 2 * math.ceil(math.log2(n // 2)) + 5
     if n <= 514:
-        assert len(wheel36.distances(graph)) == d
+        assert len(wheel36.distances(rebuild(n, 3, 1, 0, chords))) == d
     if n == 4096:
-        assert d == 22
+        assert d == 15
+
+
+@pytest.mark.parametrize("n", (192, 196, 200, 208))
+def test_seven(n):
+    assert auto(n) == (check_cubic.seven(n), 7)
+    assert bound(n, 3)[0] == 7
+
+
+def test_reject_short_cycles_and_wrong_labels(monkeypatch):
+    # Противоположные хорды дают четырёхугольники при N=134.
+    with pytest.raises(ArithmeticError, match="рост шара"):
+        check_cubic.growth(134, [(i, i + 67) for i in range(67)])
+    prefix = check_cubic.PREFIX[196]
+    monkeypatch.setitem(check_cubic.PREFIX, 196, (prefix[1], prefix[0], *prefix[2:]))
+    with pytest.raises(ArithmeticError, match="смежность"):
+        check_cubic.seven(196)
 
 
 def test_exoo_and_periods():

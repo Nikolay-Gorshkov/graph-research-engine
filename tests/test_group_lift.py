@@ -33,6 +33,9 @@ def _check(m, r):
             mask |= one[y]
         two.append(mask)
     assert min(two) < full
+    # Обе конструкции достигают верхней границы §9.6 для числа
+    # дальних пар H. Подсчёт по стартам учитывает каждую пару дважды.
+    assert sum(n - row.bit_count() for row in two) == m * r * r * (r * r - 1) // 2
     for row in adj:
         mask = 0
         for y in row:

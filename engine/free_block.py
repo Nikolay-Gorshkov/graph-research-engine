@@ -4,10 +4,13 @@
 Верхние требуют только существования одного допустимого цилиндра.
 """
 
-from math import isqrt
+from functools import lru_cache
+from math import gcd, isqrt
 
 from .free_cylinder import _sum_pairs, _sum_three
 from .free_model import Bound, Spec
+from .free_six import excludes_two
+from .free_witness import direct_diameter
 
 
 def _three_full(n: int, m: int) -> Bound:
@@ -176,10 +179,236 @@ def _wheel_pairs(p):
     return None
 
 
+def _covering_shifts(p: Spec) -> bool:
+    """Два шага при большой квоте M даже с произвольным допустимым L.
+
+    Пусть P=NW. Разместим колёса подряд в Z_P. В колесе возьмём шаги
+    ±1,...,±⌊K/2⌋ и при нечётной степени антипод. Замкнутая окрестность
+    каждой вершины содержит d последовательных номеров без перехода
+    через границу колеса. При K=N−1 подходит любое d≤N. Достроим
+    связный цилиндр по §1.2 и повторим его во всех копиях.
+
+    Для каждой пары копий достаточно сдвигов T=[0,d−1] ∪ {jd−1:
+    2≤j≤⌊P/d⌋}. Промежутки на круге не превосходят d. Из любой вершины
+    в другую копию попадаем в каждую замкнутую окрестность. Разности
+    T−T покрывают весь круг. Вычитание [0,d−1] даёт все числа от нуля
+    до ⌊P/d⌋d−1 ≥ P−d ≥ P/2, доступны и их отрицания. Внутри копии
+    любые две вершины имеют общего соседа в другой. Для добора квоты
+    можно сдвинуть всё T, оставив свободным нечётный параметр P−1.
+    Остаток распределяется по кругу цилиндров как в _template ниже.
+    """
+    size = p.n * p.w
+    d = min(isqrt(size), p.n if p.k == p.n - 1 else p.k // 2 + 1)
+    return p.m // (p.c - 1) >= d - 1 + size // d
+
+
+def _thin_links(rows, size, c, m, stride):
+    """Если M<C−1, распределяем концы равномерно, по t или t+1 на пару.
+
+    Из PM=(C−1)t+r следует чётность Cr. Добавочную единицу даём
+    парам на циклическом расстоянии от 1 до ⌊r/2⌋ и при нечётном r
+    противоположным парам. В цилиндре раздаём все PM концов по кругу
+    шагом stride, взаимно простым с P. Для одной пары концы идут
+    подряд и их ≤P, поэтому рёбра между цилиндрами образуют паросочетание.
+    """
+    t, r = divmod(size * m, c - 1)
+    start = [0] * c
+    for i in range(c):
+        for j in range(i):
+            d = min(i - j, c - i + j)
+            count = t + int(d <= r // 2 or (r % 2 and 2 * d == c))
+            for h in range(count):
+                u = i * size + (start[i] + h) * stride % size
+                v = j * size + (start[j] + h) * stride % size
+                rows[u] |= 1 << v
+                rows[v] |= 1 << u
+            start[i] += count
+            start[j] += count
+
+
+@lru_cache(maxsize=256)
+def _template(p: Spec):
+    """Один фиксированный граф. Проверяем достаточность, без подбора рёбер.
+
+    Номер x в цилиндре лежит в слое x mod W. Цикл внутри слоя имеет
+    шаг W. Между слоями берём пары сдвигов ±j, не кратных W. При
+    нечётном L и нечётном N подходит антипод (W чётно), при чётном N
+    берём чётные x и рёбра x—(x+1). Если W нечётно, они проходят через
+    каждую пару соседних слоёв. При чётном W≥4 и L≥3 сдвиг 2 соединяет
+    слои каждой чётности, а единичные рёбра связывают их между собой.
+    При чётном W и L=1 чередуем две разбивки слоёв на соседние пары.
+
+    При M<C−1 используем _thin_links. Иначе между цилиндрами нумеруем
+    паросочетания формулой y=ax+t mod P
+    с обратимым a. Одна таблица параметров t задаётся ниже явно,
+    после удаления повторов дописываем отсутствующие по возрастанию.
+    Резервируем P−1 для остатка r. Полные дополнительные паросочетания
+    идут на расстояниях 1,...,⌊r/2⌋ и при нечётном r, чётном C ещё между
+    противоположными копиями. При нечётных C и r обязательно P чётно.
+    На следующем расстоянии чётные x переходят в нечётные y, так как
+    a нечётно. В каждой копии чётные получают ребро на выход, нечётные
+    на вход. Поэтому добавляется ровно одна связь каждой вершине.
+    """
+    if p.stage != 3 or p.size > 128:
+        return None
+    n, w, c = p.n, p.w, p.c
+    size = n * w
+    base = [(x, (x + j * w) % size) for x in range(size) for j in range(1, p.k // 2 + 1)]
+    if p.k % 2:
+        base.extend((x, x + size // 2) for x in range(size // 2))
+    if p.l == 1 and w % 2 == 0:
+        for i in range(n):
+            base.extend((i * w + j, i * w + (j + 1) % w) for j in range(i % 2, w, 2))
+    else:
+        steps = [j for j in range(1, (size + 1) // 2) if j % w]
+        if p.l % 2:
+            if n % 2:
+                base.extend((x, x + size // 2) for x in range(size // 2))
+            else:
+                steps.pop(0)
+                base.extend((x, x + 1) for x in range(0, size, 2))
+        for i in range(p.l // 2):
+            step = steps[i // 2] if i % 2 == 0 else steps[-1 - i // 2]
+            base.extend((x, (x + step) % size) for x in range(size))
+
+    q, r = divmod(p.m, c - 1)
+    a = isqrt(size)
+    while gcd(a, size) != 1:
+        a += 1
+    rows = [1 << x for x in range(p.size)]
+    for i in range(c):
+        for x, y in base:
+            rows[i * size + x] |= 1 << (i * size + y)
+            rows[i * size + y] |= 1 << (i * size + x)
+    if q == 0:
+        _thin_links(rows, size, c, p.m, a)
+    else:
+        _affine_links(rows, size, c, q, r, a)
+
+    # Биты строки — замкнутая окрестность. Объединение строк по этим
+    # битам даёт в точности шар радиуса два. При неполном покрытии
+    # проверяем радиус три. Для больших диаметров выводов не делаем.
+    full = (1 << p.size) - 1
+    upper = 2
+    for row in rows:
+        ball = row
+        for radius in (2, 3):
+            frontier = ball
+            while frontier and ball != full:
+                bit = frontier & -frontier
+                frontier ^= bit
+                ball |= rows[bit.bit_length() - 1]
+            if ball == full:
+                upper = max(upper, radius)
+                break
+        else:
+            return None
+    return upper, tuple(rows)
+
+
+def _affine_links(rows, size, c, q, r, a, marks=None):
+    """Выбираем q разных сдвигов, при r>0 сохраняем свободный параметр P−1."""
+    if marks is None:
+        marks = [(size * j // q + j * (j + 1) // 2) % size for j in range(q)]
+    if r:
+        marks = [x for x in marks if x != size - 1]
+    shifts = list(dict.fromkeys([*marks, *range(size)]))[:q]
+    extended = shifts + [size - 1]
+    for i in range(c):
+        for d in range(1, c // 2 + 1):
+            j = (i + d) % c
+            if 2 * d == c and j < i:
+                continue
+            extra = d <= r // 2 or (r % 2 and 2 * d == c)
+            half = c % 2 and r % 2 and d == r // 2 + 1
+            for x in range(size):
+                u = i * size + x
+                for t in extended if extra or (half and x % 2 == 0) else shifts:
+                    v = j * size + (a * x + t) % size
+                    rows[u] |= 1 << v
+                    rows[v] |= 1 << u
+
+
+def block_template(p: Spec) -> list[tuple[int, int]] | None:
+    """Рёбра проверенного шаблона в стандартной нумерации по слоям."""
+    result = _template(p)
+    if result is None:
+        return None
+    size = p.n * p.w
+    labels = [(x // size) * size + (x % p.w) * p.n + (x % size) // p.w for x in range(p.size)]
+    return [
+        (labels[u], labels[v])
+        for u, row in enumerate(result[1])
+        for v in range(p.size)
+        if labels[u] < labels[v] and row & (1 << v)
+    ]
+
+
+def _promote(rows, copies, quota, degree, marks=None):
+    """Повторить один граф, сохранив нумерацию и все его рёбра.
+
+    Начальный шаг равен степени основания. Увеличиваем его до первого
+    числа, взаимно простого с размером копии. Умножение на такой шаг
+    переставляет позиции. В разреженном случае при P·quota < copies−1
+    каждое соседство копий по кругу всё равно получает хотя бы одно ребро
+    (P·quota ≥ 4). Поэтому новый уровень связен в обоих случаях.
+    """
+    size = len(rows)
+    graph = [row << (size * i) for i in range(copies) for row in rows]
+    stride = degree
+    while gcd(size, stride) != 1:
+        stride += 1
+    q, r = divmod(quota, copies - 1)
+    if q:
+        _affine_links(graph, size, copies, q, r, stride, marks)
+    else:
+        _thin_links(graph, size, copies, quota, stride)
+    return graph
+
+
+def recursive_edges(p: Spec, *, covering=False) -> list[tuple[int, int]]:
+    """Один и тот же способ соединения копий на обоих уровнях.
+
+    В отличие от _template, позиции каждого колеса идут подряд. Сначала
+    соединяем колёса, затем при необходимости целые цилиндры. Достаточность
+    числа шагов устанавливает независимая проверка полученного графа.
+    """
+    half = p.k // 2
+    rows = [sum(1 << ((x + j) % p.n) for j in range(-half, half + 1)) for x in range(p.n)]
+    if p.k % 2:
+        for x in range(p.n):
+            rows[x] |= 1 << ((x + p.n // 2) % p.n)
+    rows = _promote(rows, p.w, p.l, p.k)
+    if covering:
+        # Реализуем ровно множество T из _covering_shifts. Сдвиг d не
+        # входит в T, поэтому перевод на −d−1 оставляет P−1 для остатка.
+        if p.c < 2 or not _covering_shifts(p):
+            raise ValueError("Недостаточно межцилиндровых связей для покрытия")
+        size = len(rows)
+        d = min(isqrt(size), p.n if p.k == p.n - 1 else p.k // 2 + 1)
+        marks = [*range(d), *range(2 * d - 1, size, d)]
+        rows = _promote(rows, p.c, p.m, 1, [(x - d - 1) % size for x in marks])
+    elif p.c > 1:
+        rows = _promote(rows, p.c, p.m, p.k + p.l)
+    edges = []
+    for i, row in enumerate(rows):
+        row >>= i + 1
+        while row:
+            bit = row & -row
+            row ^= bit
+            edges.append((i, i + bit.bit_length()))
+    return edges
+
+
 def block_bounds(p: Spec) -> list[Bound]:
     """Быстрые оценки главы 4 НИР v12 для допустимого блока (этап 3)."""
     if p.degree == p.size - 1:
         return [Bound(1, 1, "Полный блок")]
+    if p.w == p.c == 2 and p.k == p.n - 1:
+        # При M=1 разрез по одному колесу требует N≤4L. Обе стороны
+        # порога, а при M≥2 и обе пары колёс, реализует free_full.
+        d = 3 if p.m == 1 and p.n > 4 * p.l else 2
+        return [Bound(d, d, "§4.2. По два полных колеса, порог M=1 и N≤4L либо M≥2")]
     if 2 * p.k >= p.n - 1 and p.l >= p.w - 1 and p.m >= p.w * (p.c - 1):
         # Между каждой парой колёс повторяем перестановку, переводящую
         # все нерёбра в рёбра (free_cylinder._dense_matching). Остаток
@@ -190,6 +419,13 @@ def block_bounds(p: Spec) -> list[Bound]:
     if p.w == 3 and p.l == 1 and p.k == p.n - 1 and p.c > 2 and _three_many(p):
         return [Bound(2, 2, "По §4.3. Сильные связи между цилиндрами образуют паросочетание или цикл")]
     out = []
+    if excludes_two(p):
+        out.append(Bound(3, None, "Недостаточно треугольников дальних пар в трёх кубических колёсах"))
+        if p.c == 2 and p.m == 3:
+            # Три K₃,₃. Соединяем первую долю каждой копии со второй
+            # следующей по кругу. Между цилиндрами — по паросочетанию
+            # на каждую пару колёс. Внутри колеса достаточно двух шагов.
+            out.append(Bound(None, 3, "Три K₃,₃ и паросочетания между всеми парами колёс"))
     internal = max(0, p.n * (p.w - 1) - p.l * (2 * p.k + p.l))
     external = max(0, p.n * p.w * (p.c - 1) - p.m * (1 + 2 * (p.k + p.l)))
     if internal + external > p.m * (p.m - 1):
@@ -221,4 +457,17 @@ def block_bounds(p: Spec) -> list[Bound]:
         out.append(groups)
     if 2 * p.k < p.n - 1 and (paired := _wheel_pairs(p)) is not None:
         out.append(paired)
+    if any(b.hi == 2 for b in out) or (any(b.lo == 3 for b in out) and any(b.hi == 3 for b in out)):
+        return out
+    span = p.n * p.w
+    if _covering_shifts(p):
+        out.append(Bound(2, 2, "Сдвиги покрывают окрестности, их разности покрывают цилиндр"))
+    elif p.m < p.c - 1 and span * p.m // (p.c - 1) > 2 * (span - p.k - p.l - 1):
+        # По _thin_links между двумя копиями есть t независимых рёбер.
+        # У каждой из двух целей замкнутая окрестность внутри цилиндра
+        # исключает не более P−K−L−1 концов, остаётся хотя бы одно ребро.
+        # Из t≤P также следует 2(K+L)≥P−1, внутри хватит двух шагов.
+        out.append(Bound(None, 3, "Паросочетание между копиями пересекает две окрестности"))
+    elif d := direct_diameter(p):
+        out.append(Bound(2, d, "Явный граф, проверка покрытия окрестностей по битовым маскам"))
     return out

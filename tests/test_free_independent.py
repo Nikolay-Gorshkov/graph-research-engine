@@ -189,7 +189,7 @@ def test_block_starting_graphs():
                 assert copy.number_of_edges() == template.number_of_edges()
                 assert all(copy.has_edge(start + i, start + j) for i, j in template.edges)
 
-        # Ни один из девяти блоков не полон. При M=1 нет пути из двух
+        # Ни один из блоков не полон. При M=1 нет пути из двух
         # переходов между цилиндрами, поэтому вне исходной копии можно
         # достичь за два шага не более 1+2(K+L) вершин.
         assert p.degree < p.size - 1

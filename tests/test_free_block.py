@@ -217,3 +217,83 @@ def test_clique_shift_three_layers():
         return x // 9 != y // 9 or min((x - y) % 9, (y - x) % 9) <= 2
 
     example(9, 4, 3, 18, 3, shift, inside)
+
+
+@pytest.mark.parametrize(
+    "args,expected",
+    [
+        ((4, 3, 3, 2, 2, 2), 2),
+        ((10, 3, 2, 2, 2, 5), 2),
+        ((13, 4, 2, 4, 2, 7), 2),
+        ((4, 3, 3, 4, 3, 5), 2),  # нечётные число копий и остаток
+        ((4, 3, 4, 1, 2, 5), 2),
+        ((5, 4, 4, 1, 2, 7), 2),  # нечётное колесо и L=1
+        ((4, 3, 3, 4, 3, 1), 3),
+        ((4, 3, 2, 2, 6, 2), 3),
+        ((5, 4, 3, 6, 4, 1), 3),
+        ((4, 3, 2, 3, 8, 3), 3),
+    ],
+)
+def test_block_template_against_bfs(args, expected):
+    from engine.free_block import block_template
+    from engine.free_witness import check_graph
+
+    p = Spec(*args)
+    edges = block_template(p)
+    assert edges is not None
+    graph = [set() for _ in range(p.size)]
+    for x, y in edges:
+        assert 0 <= x < y < p.size and y not in graph[x]
+        graph[x].add(y)
+        graph[y].add(x)
+    assert diameter(graph) == expected
+    assert check_graph(p, edges) == expected
+    assert interval(*args) == (expected, expected)
+
+
+def test_closed_formula_beyond_small_template():
+    from engine.free_block import _covering_shifts, block_template
+    from engine.free_witness import check_graph
+
+    # P=64. Все чётные сдвиги и единица дают 33 паросочетания.
+    # При M=67 оставшийся сдвиг 63 используется только на чётных метках.
+    n, w, c = 16, 4, 3
+    span = n * w
+    base = []
+    for layer in range(w):
+        s = layer * n
+        base += [(s + x, s + (x + 1) % n) for x in range(n)]
+        base += [(s + x, s + x + n // 2) for x in range(n // 2)]
+    for i, j in combinations(range(w), 2):
+        base += [(i * n + x, j * n + x) for x in range(n)]
+    for m in (66, 67):
+        p = Spec(n, 3, w, 3, c, m)
+        edges = [(i * span + x, i * span + y) for i in range(c) for x, y in base]
+        for i in range(c):
+            j = (i + 1) % c
+            for x in range(span):
+                shifts = [1, *range(0, span, 2)]
+                if m == 67 and x % 2 == 0:
+                    shifts.append(63)
+                edges.extend((i * span + x, j * span + (x + t) % span) for t in shifts)
+        assert _covering_shifts(p)
+        assert block_template(p) is None
+        assert check_graph(p, edges) == 2
+        assert interval(n, 3, w, 3, c, m) == (2, 2)
+    assert not _covering_shifts(Spec(n, 3, w, 3, c, 65))
+
+
+def test_covering_shifts_integer_rounding_and_giant_inputs():
+    from engine.free_block import _covering_shifts, block_template
+
+    for n in range(4, 90):
+        for w in range(2, 8):
+            size = n * w
+            d = min(n, int(size**0.5))
+            marks = set(range(d)) | set(range(d - 1, size, d))
+            assert len(marks) == d - 1 + size // d
+            assert len({(i - j) % size for i in marks for j in marks}) == size
+            assert _covering_shifts(Spec(n, n - 1, w, w - 1, 2, len(marks)))
+    large = Spec(10**30, 3, 4, 1, 2, 2 * 10**30 + 1)
+    assert block_template(large) is None
+    assert _covering_shifts(large)

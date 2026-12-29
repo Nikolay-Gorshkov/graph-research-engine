@@ -135,6 +135,61 @@ def pair_edges(p: Spec) -> list[tuple[int, int]] | None:
     rows = [[y - n for _, y in links[i : i + count]] for i in range(0, len(links), count)]
     base = [(x, (x + 1) % n) for x in range(n)]
     base.extend(chords)
+    return _assemble(p, base, rows, spare)
+
+
+def dense_edges(p: Spec):
+    """Плотные колёса, по одному паросочетанию на каждую пару.
+
+    В первом столбце стоит перестановка, переводящая нерёбра колеса
+    в рёбра. Поэтому любые две вершины разных колёс соединены путём
+    длины ≤2. Внутри колеса достаточно оценки по степени.
+    """
+    n, k = p.n, p.k
+    if p.w == 1 or 2 * k < n - 1 or p.l < p.w - 1 or p.m < p.w * (p.c - 1):
+        return None
+    if n % 2 == 0:
+        # Каждый пропущенный центр сдвиг на s−1 переводит в выбранный.
+        # Гамильтонов цикл поочерёдно использует центры s−1 и s.
+        s, m = n // 2, n - 1
+        order = [m, s - 1] + [(s - 1 + j) % m for a in range(1, s) for j in (2 * a, -2 * a)]
+        base = []
+        for i in range(m - k, m):
+            base.append((m, i))
+            base.extend(((i - j) % m, (i + j) % m) for j in range(1, s))
+        labels = [i * (s - 1) % m for i in range(m)] + [m]
+        image = labels[1:m] + [labels[0], m]
+    elif 2 * k == n - 1:
+        # N=4u+1, самодополнительное колесо из _dense_matching.
+        u = n // 4
+        a, b, d, e = [list(range(i * u, i * u + u)) for i in range(4)]
+        z = n - 1
+        order = [z] + [v for pair in (*zip(a, b), *zip(d, e)) for v in pair]
+        base = [(x, y) for left, right in ((a, b), (b, d), (d, e)) for x in left for y in right]
+        base.extend((x, y) for group in (a, e) for x in group for y in group if x < y)
+        base.extend((z, x) for x in a + e)
+        labels, image = list(range(n)), d + a + e + b + [z]
+    else:
+        return None
+
+    # Для чётного n в порядке labels первый столбец циклически
+    # сдвигает 0..n-2 на 1. Резервный столбец (сдвиг аргумента на 1)
+    # образует чётный цикл 0,2,...,n−2,n−1,1,3,...,n−3,0.
+    pos = [0] * n
+    for i, x in enumerate(order):
+        pos[x] = i
+    count = max(p.l // (p.w - 1), p.m // (p.w * (p.c - 1)) if p.c > 1 else 0)
+    shifts = [0, *range(2, n), 1][:count]
+    rows = [[] for _ in range(n)]
+    spare = [0] * n
+    for i, x in enumerate(labels):
+        rows[pos[x]] = [pos[image[(i + j) % n]] for j in shifts]
+        spare[pos[x]] = pos[image[(i + 1) % n]]
+    return _assemble(p, [(pos[x], pos[y]) for x, y in base], rows, spare)
+
+
+def _assemble(p, base, rows, spare):
+    n, w, c = p.n, p.w, p.c
     edges = [(n * i + x, n * i + y) for i in range(w * c) for x, y in base]
     for j in range(c):
         _connect(edges, n, range(j * w, (j + 1) * w), w, p.l, rows, spare)

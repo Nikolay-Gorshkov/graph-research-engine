@@ -6,7 +6,7 @@ from math import isqrt
 
 import pytest
 
-from engine.free_cylinder import _cyclic_packing, _ring, _sum_pairs, cylinder_bounds
+from engine.free_cylinder import _SIX_FOURS, _cyclic_packing, _ring, _sum_pairs, cylinder_bounds
 from engine.free_model import Spec
 
 
@@ -132,6 +132,44 @@ def test_three_steps_and_even_layers():
         assert _interval(n, k, 2, q)[1] <= 3
     k = 10**30
     assert _interval(2 * k + 7, k, 8, 7)[0] >= 3
+
+
+def test_six_complete_layers():
+    for w in (6, 12):
+        edges = [(i + a, i + b) for i in range(0, 4 * w, 4) for a, b in combinations(range(4), 2)]
+        for i in range(0, 4 * w, 24):
+            edges.extend((i + a, i + b) for a, row in enumerate(_SIX_FOURS) for b in row)
+        for i, j in combinations(range(w), 2):
+            if i // 6 != j // 6:
+                edges.extend((4 * i + a, 4 * j + a) for a in range(4))
+        assert set(Counter(i for e in edges for i in e).values()) == {w}
+        assert _diameter(4 * w, edges) == 2
+        assert _interval(4, 3, w, w - 3) == (2, 2)
+
+
+def test_half_links():
+    for m, k, w, l in [(3, 3, 5, 3), (3, 4, 5, 2), (4, 5, 6, 3), (5, 8, 8, 4)]:
+        n = 2 * m
+        d = w - 1 - l
+        omit = (m * (k - m)) % 2
+        wheel = [(x, y + m) for x, y in product(range(m), repeat=2) if not omit or x != y]
+        for offset in (0, m):
+            s = k - m + omit
+            for x, y in combinations(range(m), 2):
+                delta = min(y - x, m + x - y)
+                if 2 * delta <= s or (s % 2 and 2 * delta == m):
+                    wheel.append((x + offset, y + offset))
+        edges = [(i * n + x, i * n + y) for i in range(w) for x, y in wheel]
+        for i, j in combinations(range(w), 2):
+            if min(j - i, w - j + i) <= d:
+                if j - i > d:
+                    i, j = j, i
+                edges.extend((i * n + x, j * n + m + x) for x in range(m))
+            else:
+                edges.extend((i * n + x, j * n + x) for x in range(n))
+        assert set(Counter(i for e in edges for i in e).values()) == {k + l}
+        assert _diameter(n * w, edges) <= 3
+        assert _interval(n, k, w, l)[1] <= 3
 
 
 def test_mod_four():

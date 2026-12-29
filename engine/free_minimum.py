@@ -10,11 +10,11 @@ from time import monotonic
 
 from . import rules
 from .codec import all_edges
-from .free_block import block_bounds
-from .free_cylinder import cylinder_bounds
+from .free_block import _covering_shifts, block_bounds, block_template, recursive_edges
+from .free_cylinder import _SIX_FOURS, cylinder_bounds
 from .free_model import Bound, Spec
 from .free_wheel import wheel_bounds
-from .free_witness import check_graph
+from .free_witness import check_graph, direct_diameter
 
 
 def _returns(quota, others):
@@ -148,9 +148,10 @@ def _settled(limits):
 
 
 def _formulae(p: Spec) -> list[Bound]:
-    if p.degree == p.size - 1:
+    degree, others = p.degree, p.size - 1
+    if degree == others:
         return [Bound(1, 1, "Полный граф")]
-    if 2 * p.degree >= p.size - 1:
+    if 2 * degree >= others:
         return [Bound(2, 2, "У каждой несмежной пары есть общий сосед")]
     direct = (wheel_bounds, cylinder_bounds, block_bounds)[p.stage - 1](p)
     if _settled(direct):
@@ -166,7 +167,7 @@ def _formulae(p: Spec) -> list[Bound]:
 
 
 def bounds(p: Spec) -> list[Bound]:
-    """Доказательства, не требующие поиска конкретного графа."""
+    """Границы без перебора. Допускают проверку фиксированных конструкций."""
     limits = _formulae(p)
     if _settled(limits):
         return limits
@@ -185,6 +186,16 @@ def bounds(p: Spec) -> list[Bound]:
         if value > max(b.lo or 0 for b in limits):
             rule = next(t["id"] for t in cert if t["lb"] == value)
             limits.append(Bound(value, None, f"GRE, правило {rule} без ограничения на основание"))
+    if p.stage > 1 and not _settled(limits) and max(b.lo or 0 for b in limits) == 2:
+        from .free_short import exclusion
+
+        if reason := exclusion(p):
+            limits.append(Bound(3, None, reason))
+    if p.stage > 1 and p.size <= 128 and not _settled(limits):
+        if p.stage == 2 and (d := direct_diameter(p)):
+            limits.append(Bound(None, d, "Распределение концов по кругу слоёв"))
+        if not _settled(limits) and (d := direct_diameter(p, recursive=True)):
+            limits.append(Bound(None, d, "Аффинное соединение копий на каждом уровне"))
     return limits
 
 
@@ -252,6 +263,23 @@ def _candidates(p, target, deadline):
             yield graph, "Проверенная конструкция главы 4"
         if line := _examples(True).get((p.n, p.k, p.w, p.l, p.c, p.m)):
             yield [tuple(e) for e in json.loads(line)["edges"]], "Проверенный граф из free_blocks.jsonl"
+    elif p.n == 4 and p.w % 6 == 0 and p.l == p.w - 3:
+        # Шестёрки слоёв из доказательства cylinder_bounds. В разных
+        # шестёрках у каждой пары слоёв есть тождественное паросочетание.
+        links = [
+            (offset + x, offset + y)
+            for offset in range(0, p.size, 24)
+            for x, row in enumerate(_SIX_FOURS)
+            for y in row
+        ]
+        links.extend(
+            (4 * j + x, 4 * i + x)
+            for i in range(p.w)
+            for j in range(i)
+            if i // 6 != j // 6
+            for x in range(4)
+        )
+        yield _expand(p, [(0, 2), (1, 3)], links), "Шестёрки слоёв по четыре вершины"
     elif p.size <= 256:
         if line := _examples().get((p.n, p.k, p.w, p.l)):
             sample = json.loads(line)
@@ -261,11 +289,38 @@ def _candidates(p, target, deadline):
         from .free_wheel import wheel_chords
 
         yield _expand(p, wheel_chords(p.n, p.k), ()), "Конструкция колеса по квотам"
-    elif 2 * p.k < p.n - 1:
-        from .free_pairs import pair_edges
+    else:
+        from .free_pairs import dense_edges, pair_edges
 
-        if (graph := pair_edges(p)) is not None:
+        construct = pair_edges if 2 * p.k < p.n - 1 else dense_edges
+        if (graph := construct(p)) is not None:
             yield graph, "Парные конструкции между колёсами"
+        if p.stage == 3 and (graph := block_template(p)) is not None:
+            yield graph, "Сдвиги слоёв и аффинные паросочетания цилиндров"
+        if p.c > 1 and _covering_shifts(p):
+            yield recursive_edges(p, covering=True), "Покрытие цилиндров сдвигами и их разностями"
+        if p.stage == 2 and p.size <= 128:
+            from .free_layers import layer_edges
+
+            if (graph := layer_edges(p)) is not None:
+                yield graph, "Распределение концов по кругу слоёв"
+        if (p.n, p.k, p.w, p.l, p.c) == (6, 3, 5, 3, 1):
+            # В соседние слои идём по тождественным паросочетаниям.
+            # Чётная позиция соединена с нечётной через один слой.
+            links = [(6 * i + x, 6 * ((i + 1) % 5) + x) for i in range(5) for x in range(6)]
+            links.extend((6 * i + x, 6 * ((i + 2) % 5) + x + 1) for i in range(5) for x in range(0, 6, 2))
+            yield _expand(p, [(0, 3), (1, 4), (2, 5)], links), "Пять слоёв K₃,₃ с двумя типами переходов"
+        if p.stage == 2 and (p.n, p.k, p.w, p.l) == (16, 3, 2, 3):
+            yield (
+                _expand(
+                    p,
+                    [(i, i + 8) for i in range(8)],
+                    [(i, 16 + (i + s) % 16) for i in range(16) for s in (0, 1, 3)],
+                ),
+                ("Антиподы и три сдвига между слоями"),
+            )
+    if p.stage > 1 and p.size <= 128:
+        yield recursive_edges(p), "Аффинное соединение копий на каждом уровне"
     if p.stage < 3 and p.size <= 256:
         if p.stage == 2:
             from . import solver
@@ -307,6 +362,10 @@ def _candidates(p, target, deadline):
 
 def _finite_check(p, target):
     """Есть ли специальная конечная проверка именно для этого порога?"""
+    if (p.n, p.k, p.w, p.l, p.c, target) == (6, 3, 5, 3, 1, 2):
+        return "repeats"
+    if p.n == 16 and (p.k, p.w, p.l, p.c, target) == (3, 2, 3, 1, 2):
+        return "triangles"
     if p.n == 12 and p.k == 3 and p.c == 1:
         if (p.w, p.l, target) == (2, 2, 2):
             return "factors"
@@ -316,9 +375,29 @@ def _finite_check(p, target):
 
 
 def _threshold(p, target, deadline):
-    # Две конечные проверки исключают порог для всех колёс. Они не
+    # Конечные проверки исключают порог для всех колёс. Они не
     # переносят нижнюю оценку старой серии Q на более широкий класс.
     kind = _finite_check(p, target)
+    if kind == "repeats":
+        # Вычислительная лемма, а не формула. Обе проверки запускаются
+        # в tests/test_free_53.py. В режиме seconds=0 лемму не учитываем.
+        return (
+            "UNSAT",
+            None,
+            (
+                "Ранее доказанный запрет для K₃,₃ и призмы. Воспроизведение в "
+                "research/check_repeats.cpp и research/check_deficit.cpp"
+            ),
+        )
+    if kind == "triangles":
+        from . import free_sixteen
+
+        if (deadline is None or deadline - monotonic() >= 0.015) and free_sixteen.excluded(p):
+            return (
+                "UNSAT",
+                None,
+                "Из 288 классов колёс ни один не допускает разбиения дальних пар на тройки",
+            )
     if kind == "factors":
         from . import free_factors
 
@@ -344,17 +423,37 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
     """Точный минимум или явно открытый интервал при исчерпании бюджета.
 
     При seconds=None поиск продолжается до доказательства. При seconds=0
-    используются только математические границы. Свидетельство необязательно
+    используются границы и прямые конструкции без перебора. Свидетельство необязательно
     для точного значения, полученного из теоремы.
     """
     if seconds is not None and (type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0):
         raise ValueError("Лимит времени должен быть конечным и неотрицательным")
-    deadline = None if seconds is None else monotonic() + seconds
+    deadline = monotonic() + seconds if seconds else None
     limits = bounds(p)
-    lower = max((b for b in limits if b.lo is not None), key=lambda b: b.lo)
-    upper = min((b for b in limits if b.hi is not None), key=lambda b: b.hi)
+    lower = upper = limits[0]
+    if len(limits) > 1:
+        for b in limits:
+            if b.lo is not None and (lower.lo is None or b.lo > lower.lo):
+                lower = b
+            if b.hi is not None and (upper.hi is None or b.hi < upper.hi):
+                upper = b
     lo, hi = lower.lo, upper.hi
     low_reason, high_reason = lower.reason, upper.reason
+    if lo > hi:
+        raise RuntimeError(f"Границы противоречат друг другу: {lo} > {hi}. {low_reason}. {high_reason}")
+    if lo == hi and not edges:
+        return _result(p, lo, hi, low_reason, high_reason, [])
+    if seconds == 0:
+        result = _result(p, lo, hi, low_reason, high_reason, [])
+        result["stop"] = "Только оценки"
+        if edges:
+            result.update(edges=None, witness_diameter=None)
+        return result
+    return _search(p, lo, hi, low_reason, high_reason, edges, deadline)
+
+
+def _search(p, lo, hi, low_reason, high_reason, edges, deadline):
+    """Поиск нужен только при открытом интервале или запросе списка рёбер."""
     witness, steps = None, []
     stop = None
 
@@ -401,22 +500,26 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
             raise RuntimeError("Неизвестный ответ решателя")
 
     if pending() and stop is None:
-        stop = "Только оценки" if seconds == 0 else "Исчерпан лимит времени"
-    result = dict(
-        stage=p.stage,
-        scope="free",
-        params=dict(n=p.n, k=p.k, w=p.w, l=p.l, c=p.c, m=p.m),
-        minimum=lo if lo == hi else None,
-        proved=lo == hi,
-        lb=lo,
-        ub=hi,
-        lower_reason=low_reason,
-        upper_reason=high_reason,
-        checks=steps,
-    )
+        stop = "Исчерпан лимит времени"
+    result = _result(p, lo, hi, low_reason, high_reason, steps)
     if stop:
         result["stop"] = stop
     if edges:
         result["edges"] = witness
         result["witness_diameter"] = hi if witness is not None else None
     return result
+
+
+def _result(p, lo, hi, low_reason, high_reason, steps):
+    return {
+        "stage": p.stage,
+        "scope": "free",
+        "params": {"n": p.n, "k": p.k, "w": p.w, "l": p.l, "c": p.c, "m": p.m},
+        "minimum": lo if lo == hi else None,
+        "proved": lo == hi,
+        "lb": lo,
+        "ub": hi,
+        "lower_reason": low_reason,
+        "upper_reason": high_reason,
+        "checks": steps,
+    }

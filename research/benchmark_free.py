@@ -94,8 +94,8 @@ def grid():
 
 def coverage(base):
     for stage, params in zip(STAGES, grid(), strict=True):
-        _, old = invoke(base, params, False, 0)
-        _, new = invoke(ROOT, params, False, 0)
+        old_time, old = invoke(base, params, False, 0)
+        new_time, new = invoke(ROOT, params, False, 0)
         for p, a, b in zip(params, old, new, strict=True):
             if not a[1] <= b[1] <= b[3] <= a[3] or (a[0] and a[2] != b[2]):
                 raise RuntimeError(f"Границы ухудшились или противоречат друг другу, {p} {a} {b}")
@@ -106,10 +106,48 @@ def coverage(base):
                     cases=len(params),
                     baseline=sum(x[0] for x in old),
                     current=sum(x[0] for x in new),
+                    baseline_ms=old_time / 1e6,
+                    current_ms=new_time / 1e6,
                 )
             ),
             flush=True,
         )
+
+
+def thresholds(base, args):
+    """Повторный прогон без предположения, что предыдущая версия решала всё."""
+    data = ROOT / "research" / "inputs" / "threshold53.jsonl"
+    rows = [json.loads(row) for row in data.read_text().splitlines()]
+    values = [row["params"] for row in rows]
+    samples = {base: [], ROOT: []}
+    for rep in range(args.repeats):
+        run_answers = {}
+        for root in (ROOT, base) if rep % 2 else (base, ROOT):
+            elapsed, answers = invoke(root, values, args.edges, args.seconds)
+            samples[root].append(
+                dict(
+                    ms=elapsed / 1e6,
+                    proved=sum(x[0] for x in answers),
+                    witnesses=sum(x[0] and x[4] == x[2] for x in answers),
+                    feasible=sum(x[3] <= r["threshold"] for x, r in zip(answers, rows, strict=True)),
+                    impossible=sum(x[1] > r["threshold"] for x, r in zip(answers, rows, strict=True)),
+                )
+            )
+            run_answers[root] = answers
+        for p, a, b in zip(values, run_answers[base], run_answers[ROOT], strict=True):
+            if max(a[1], b[1]) > min(a[3], b[3]):
+                raise RuntimeError(f"Несовместимые ответы {p} {a} {b}")
+    print(
+        json.dumps(
+            dict(
+                cases=len(rows),
+                seconds=args.seconds,
+                edges=args.edges,
+                baseline=samples[base],
+                current=samples[ROOT],
+            )
+        )
+    )
 
 
 def run(root, rows, edges, seconds):
@@ -127,13 +165,17 @@ def main():
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--seconds", type=float, default=5.0, help="Лимит на одну задачу")
     parser.add_argument("--edges", action="store_true", help="Запрашивать ещё и все рёбра")
-    parser.add_argument("--grid", action="store_true", help="Проверить силу оценок без перебора и замера")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--grid", action="store_true", help="Проверить границы без перебора")
+    mode.add_argument("--thresholds", action="store_true", help="Повторить 53 пороговые задачи")
     args = parser.parse_args()
     base = args.baseline.resolve()
     if args.repeats < 1 or args.seconds <= 0 or base == ROOT:
         parser.error("Нужны разные версии, положительные число повторов и лимит времени")
     if args.grid:
         return coverage(base)
+    if args.thresholds:
+        return thresholds(base, args)
     for stage, rows in tables().items():
         samples = {base: [], ROOT: []}
         for rep in range(args.repeats):

@@ -50,7 +50,7 @@ def test_cut_masks_and_force():
 
     data = _partitions()
     vertices = frozenset(range(12))
-    count = 0
+    count = retained = 0
     for chords in _wheels():
         graph = nx.cycle_graph(12)
         graph.add_edges_from(chords)
@@ -88,9 +88,68 @@ def test_cut_masks_and_force():
                 len(force) <= h <= len(free) and len(f) <= isolated <= len(t) for f, t, h in right.values()
             )
         }
-        _, profiles = _profiles(chords, data)
-        assert set(profiles) == {u for u in active if vertices - u in active}
+        _, profiles, caps = _profiles(chords, data)
+        assert set(caps) == {u for u in active if vertices - u in active}
+        for u, summary in caps.items():
+            f, free, isolated = right[u]
+            two = sum(len(neighbors[i] & u) == 2 for i in u)
+            need_two = 0
+            for i in u:
+                requirements = [{j} for j in distant[i]]
+                requirements.extend(neighbors[j] & u for j in vertices - u if dist[i][j] > 2)
+                if requirements and not set.intersection(*requirements):
+                    need_two += 1
+            assert summary == (len(f), isolated, len(free), two, need_two)
+            count += 1
+        sides = {(a, caps[vertices - u]) for u, a in caps.items()}
+        triples = _direct(sides)
+        assert set(profiles) == {u for u, a in caps.items() if (a, caps[vertices - u]) in triples}
         for u, rows in profiles.items():
             assert {i for i, row in zip(sorted(u), rows) if row[2]} == right[u][0]
-            count += 1
-    assert count == 660
+            retained += 1
+    assert (count, retained) == (660, 116)
+
+
+def _direct(sides):
+    """Проверяем тройки разрезов через все перестановки степеней."""
+    from functools import cache
+    from itertools import permutations, product
+
+    def degrees(a):
+        return [1] * a[3] + [3] * a[1] + [2] * (6 - a[3] - a[1])
+
+    @cache
+    def best(a, b):
+        if any(s[0] > t[1] or t[1] > s[2] or s[4] > t[3] for s, t in ((a, b), (b, a))):
+            return -1
+        left = degrees(a)
+        return max(
+            (
+                sum(x * y for x, y in zip(left, right))
+                for right in set(permutations(degrees(b)))
+                if all(min(x, y) != 1 or max(x, y) == 3 for x, y in zip(left, right))
+            ),
+            default=-1,
+        )
+
+    active = set()
+    for (a, b), (c, d), (e, f) in product(sides, repeat=3):
+        if (
+            best(a, c) + sum(degrees(e)) >= 36
+            and best(b, e) + sum(degrees(c)) >= 36
+            and best(d, f) + sum(degrees(a)) >= 36
+        ):
+            active.add((a, b))
+    return active
+
+
+def test_timeout_never_fills_cache(monkeypatch):
+    from engine import free_cuts
+
+    monkeypatch.setattr(free_cuts, "_completed", False)
+    ticks = iter(range(1000))
+    monkeypatch.setattr(free_cuts, "monotonic", lambda: next(ticks))
+    p = Spec(12, 3, 3, 1)
+    assert not excluded(p, deadline=5)
+    assert not free_cuts._completed
+    assert excluded(p)

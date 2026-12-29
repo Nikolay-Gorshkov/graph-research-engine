@@ -2,6 +2,45 @@
 
 from .free_model import Spec
 
+try:
+    from ._native import free_diameter as _native_diameter
+except ImportError:
+    _native_diameter = None
+
+try:
+    from ._native import free_construction as _native_construction
+except ImportError:
+    _native_construction = None
+
+
+def direct_diameter(p: Spec, *, recursive=False):
+    """Диаметр заданной конструкции. Ноль означает, что оценки нет.
+
+    Варианты 0, 1 и 2 соответствуют layer_edges, block_template и
+    recursive_edges. Измеряем тот же граф без большого списка пар в Python.
+    """
+    if p.stage == 1 or p.size > 128:
+        return 0
+    if _native_construction is not None:
+        kind = 2 if recursive else p.stage - 2
+        d = _native_construction(p.n, p.k, p.w, p.l, p.c, p.m, kind)
+        if kind == 1 and d > 3:
+            return 0
+        return d
+    if recursive:
+        from .free_block import recursive_edges
+
+        return check_graph(p, recursive_edges(p))
+    if p.stage == 2:
+        from .free_layers import layer_edges
+
+        edges = layer_edges(p)
+        return 0 if edges is None else check_graph(p, edges)
+    from .free_block import _template
+
+    result = _template(p)
+    return 0 if result is None else result[0]
+
 
 def _eccentricity(adj: list[int], start: int, mask: int) -> int:
     """Поиск в ширину в подграфе на вершинах mask."""
@@ -76,6 +115,17 @@ def check_graph(p: Spec, edges: list[tuple[int, int]]) -> int:
     size = p.size
     if not isinstance(edges, (list, tuple)) or 2 * len(edges) != size * p.degree:
         raise ValueError("Неверное число рёбер в полном свидетельстве")
+    if _native_diameter is not None and size <= 4096:
+        d = _native_diameter(p.n, p.k, p.w, p.l, p.c, p.m, edges)
+        if d:
+            return d
+    # При неподдерживаемом формате или ошибке даём диагностику по
+    # исходным рёбрам. Оба пути заново проверяют структуру и расстояния.
+    return _python_diameter(p, edges)
+
+
+def _python_diameter(p, edges):
+    size = p.size
     # Для плотных списков дешевле поставить каждый бит в отдельном байте
     # и преобразовать строку в целое один раз. Для разреженных и крупных
     # графов сразу строим упакованные маски, без матрицы из size² байтов.

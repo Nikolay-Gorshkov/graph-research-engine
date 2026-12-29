@@ -12,6 +12,8 @@
  */
 
 #include <pybind11/pybind11.h>
+#include "free_witness.hpp"
+#include "free_construct.hpp"
 namespace py = pybind11;
 void bind_exact(py::module_&);
 void bind_search(py::module_&);
@@ -20,6 +22,10 @@ void bind_search(py::module_&);
 /// @param[in,out] m Модуль, в который добавляются описание и функции.
 PYBIND11_MODULE(_native, m) {
     m.doc() = "Graph Research Engine native algorithms";
+    m.def("free_diameter", &gre::witness::diameter,
+          "Check a complete free graph, zero on failure.");
+    m.def("free_construction", &gre::witness::construction,
+          "Diameter of a fixed construction, zero on failure.");
 #ifdef GRE_exact
     bind_exact(m);
 #endif

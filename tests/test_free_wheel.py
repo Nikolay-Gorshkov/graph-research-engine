@@ -270,3 +270,83 @@ def test_clique_upper_boundary():
         t = 2 * (k + 1) // 3
         n = t * (t * (k + 1 - t) + 1)
         assert _diameter(_check(n, k, wheel.wheel_chords(n, k))) == 3
+
+
+def test_singer_certificates():
+    for q in wheel._SINGER:
+        marks = wheel._singer_marks(q)
+        n = q * q + q + 1
+        assert marks[:2] == [0, 1] and len(marks) == q + 1
+        assert {(x - y) % n for x in marks for y in marks} == set(range(n))
+    # Теорема применима и вне таблицы явных конструкций.
+    q = 2**16
+    n = q * q + q + 1
+    assert wheel._singer_order(n, q + 2) == q
+    assert _bounds(n, q + 2) == (2, 2)
+
+
+def test_singer_copies():
+    from engine.free_witness import check_graph
+
+    for q, k, extra in (
+        (5, 6, 0),
+        (7, 8, 0),
+        (8, 10, 0),
+        (9, 11, 1),
+        (11, 14, 2),
+        (13, 16, 13),
+        (16, 19, 17),
+        (17, 21, 19),
+        (23, 28, 48),
+        (31, 36, 63),
+    ):
+        n = q * q + q + 1 + extra
+        assert wheel._singer_order(n, k) == q
+        assert _bounds(n, k) == (2, 2)
+        edges = wheel._singer_chords(n, k, q) + [(x, (x + 1) % n) for x in range(n)]
+        assert check_graph(Spec(n, k), edges) == 2
+
+
+def test_modular_certificates():
+    from engine.free_witness import check_graph
+
+    for n, marks in wheel._BASES.items():
+        assert sorted(set(marks)) == list(marks)
+        assert 0 <= marks[0] < marks[-1] < n
+        assert {(x - y) % n for x in marks for y in marks} == set(range(n))
+        sums = {(2 * x if n % 2 else x) % n for x in marks}
+        if n % 2:
+            assert marks[:2] == (0, 1)
+        else:
+            assert {1, 3} <= sums
+        roots = [i for i in range(n) if 2 * i % n in sums]
+        assert len(roots) % 2 == 0
+        assert all((u + v) % n not in sums for u, v in zip(roots[::2], roots[1::2]))
+        for k in (len(marks), len(marks) + 2):
+            assert wheel._modular(n, k) == marks
+            assert _bounds(n, k) == (2, 2)
+            edges = wheel._modular_chords(n, k, marks) + [(i, (i + 1) % n) for i in range(n)]
+            assert check_graph(Spec(n, k), edges) == 2
+
+
+def test_cluster_construction():
+    from engine.free_clusters import cluster_chords, cluster_plan
+    from engine.free_witness import check_graph
+
+    for k in range(6, 17):
+        t = 2 * ((k + 1) // 3)
+        r = k + 1 - t
+        count = r * (t + 2)
+        for delta in range(count + 1):
+            n = count * t - delta
+            if (n * k) % 2 or t < r + 1 or (delta == 1 and t > r + 1):
+                assert cluster_plan(n, k) is None
+                continue
+            assert cluster_plan(n, k) == (r, t, t // 2 + 1, delta)
+            chords = cluster_chords(n, k)
+            rows = _check(n, k, chords)
+            edges = chords + [(i, (i + 1) % n) for i in range(n)]
+            assert check_graph(Spec(n, k), edges) == 3
+            if n <= 128 or delta in (0, 1, 2, count // 2, count):
+                assert _diameter(rows) == 3
+            assert _bounds(n, k)[1] <= 3

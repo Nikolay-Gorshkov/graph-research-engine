@@ -24,7 +24,7 @@ def _check(q, m):
     lb, cert = rules.bound(n, k, 3, 2, cap=2, h=h)
     assert lb == d
     assert any(step["id"] == "multipartite_three" for step in cert) == (d == 3)
-    assert rules.bound(n, k, 3, 2, cap=2, h=h, disabled=("multipartite_three",))[0] == 2
+    assert rules.bound(n, k, 3, 2, cap=2, h=h, disabled=("multipartite_three", "color_obstruction"))[0] == 2
     assert rules.bound(n, k, 3, 2, cap=2)[0] == 2
 
 

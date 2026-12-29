@@ -61,11 +61,14 @@ def test_complement_classes(n, k):
     assert keys == set(range(codec.implicit_count(n)))
 
 
-def test_joint_sat_proves_but_does_not_close_catalog(tmp_path):
+def test_joint_sat_proves_but_does_not_close_catalog(tmp_path, monkeypatch):
     """Проверяет доказанный минимум при неполном перечислении классов.
 
     @param tmp_path Временный каталог теста.
     """
+    # Для испытания прежнего SAT-маршрута отключаем явную конструкцию.
+    # Оба стандартных пути без подмены проверены в test_prism.py.
+    monkeypatch.setattr("engine.prism.applies", lambda *args: False)
     c = Controller(tmp_path)
     c.start(dict(n=6, k=3, w=2, l=1, threads=1, strategy="proof", slice_ms=500, seconds=3))
     assert c.wait() == "completed"

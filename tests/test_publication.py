@@ -475,12 +475,17 @@ def test_replica_checkpoints_are_independent(db):
 
 
 @pytest.mark.parametrize("method", ["joint-anneal", "q_sat"])
-def test_joint_witness_goes_to_its_own_r(db, method):
+def test_joint_witness_goes_to_its_own_r(db, method, monkeypatch):
     """Проверяет выбор правильной ветви R для совместно найденного графа.
 
     @param db Соединение SQLite с реестром.
     @param method Метод получения результата.
     """
+    # Проверяем именно совместный поиск, который теперь можно обойти
+    # с помощью готового решения на другом оптимальном основании.
+    monkeypatch.setattr("engine.prism.applies", lambda *args: False)
+    # Прежняя ветвь R остаётся открытой до передачи результата.
+    monkeypatch.setattr("engine.prism.fixed", lambda adj: None)
     p = a.ensure(db, 1, 6, 3)
     a.publish(db, 1, p, [solver.verified(6, 3, 1, 0, H1, ())], "пример", 0, {})
     q = a.ensure(db, 1, 6, 3, 2, 1, 0, p["id"])

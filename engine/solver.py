@@ -7,6 +7,7 @@ from functools import lru_cache
 from . import _native as core
 from . import archive as dbs
 from . import (
+    color_obstruction,
     cover_pairs,
     dihedral,
     flip_pairs,
@@ -17,10 +18,17 @@ from . import (
     layer_lift,
     layer_odd,
     layer_pairs,
+    multilift,
     multipartite,
+    prism,
+    prism_blocks,
+    prism_shifts,
+    regroup,
+    support_bound,
     three_dense,
     three_layers,
     three_odd,
+    tight_layers,
     voltage,
 )
 from .archive import checkpoint, graph, one, task, wheel
@@ -112,14 +120,54 @@ def _three_choice(n, k):
     return three_layers.candidate(n, k), 2 if k % 4 in (0, 3) else 3
 
 
+def _lift_family(n, k, w, l):
+    """Выбирает построение без создания списка внешних рёбер."""
+    if w < 2 or l == n * (w - 1) or n <= 2 * k + 1:
+        return None
+    if prism_shifts.applies(n, k, w, l):
+        return "prism_shifts"
+    if n == 2 * k + 2 and k % 4 in (1, 2) and w >= 3 and l >= max(3, w - 1):
+        return "multilift"
+    if w >= 5 and w % 2 and l == w - 1 and n == 2 * k + w - 1:
+        return "tight_layers"
+    if multilift.applies(n, k, w, l):
+        return "expanded"
+    if regroup.applies(n, k, w, l):
+        return "regroup"
+    if prism_blocks.parts(n, k, w, l):
+        return "prism_blocks"
+    return None
+
+
+def _lift(kind, n, k, w, l):
+    """Строит одно решение в критической полосе или за её пределами."""
+    if kind == "prism_shifts":
+        return prism_shifts.candidate(n, k, l)
+    if kind == "multilift":
+        return multilift.candidate(n, k, w, l)
+    if kind == "expanded":
+        return multilift.expanded(n, k, w, l)
+    if kind == "regroup":
+        return regroup.candidate(n, k, w, l)
+    if kind == "prism_blocks":
+        return prism_blocks.candidate(n, k, w, l)
+    return tight_layers.candidate(n, k, w)
+
+
 def _selected(n, k, w, l=1):
     """Задаёт основание совместной конструкции и ожидаемый диаметр цилиндра."""
+    if kind := _lift_family(n, k, w, l):
+        return _lift(kind, n, k, w, l), 2
+    if prism.applies(n, k, w, l):
+        return prism.candidate(n, k, l), 2
     if voltage.applies(n, k, w, l):
-        return voltage.example(), 3
+        return voltage.example(n), 3
     if _pair_family(n, k, w, l):
         return _three_choice(n, k)
     if l != 1:
         return None, 3
+    if w > n and k < n - 2 and (four := support_bound.four_candidate(n, k, w)):
+        return four, 4
     special = layer_blocks.candidate(n, k, w)
     if not special and n >= 4 * (w - 1) - 2:
         return layer_coloring.candidate(n, k, w), 4
@@ -301,8 +349,13 @@ def prepare(db, sid, t, cfg, ms):
     # В прежних реестрах повторяем конструкцию при улучшении верхней границы
     # или новом доказательстве уже достигнутой четвёрки. Ветви DFS сохраняются.
     improve = False
-    if t["ub"] and t["ub"] > 3 and not t["proved"] and voltage.applies(n, k, w, l):
-        improve = _voltage_edges(n, w, h) is not None
+    if (
+        t["ub"]
+        and not t["proved"]
+        and (_lift_family(n, k, w, l) or prism.applies(n, k, w, l) or voltage.applies(n, k, w, l))
+    ):
+        candidate, goal = _selected(n, k, w, l)
+        improve = t["ub"] > goal and _fixed_edges(n, w, h, candidate) is not None
     elif t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
@@ -433,22 +486,46 @@ def expand(db, jobs, slots):
 
 
 def _voltage_edges(n, w, h):
+    """Проверяет разметку известной конструкции перед применением её переходов."""
+    return _fixed_edges(n, w, h, voltage.example(n))
+
+
+def _fixed_edges(n, w, h, candidate):
     """Возвращает только переходы, совместимые с зафиксированной нумерацией H."""
-    chords, edges = voltage.example()
+    if candidate is None:
+        return None
+    chords, edges = candidate
     if pairs(h) == pairs(chords):
         return edges
     base, edges = canonical(n, w, chords, edges)
     return edges if base == pairs(h) else None
 
 
+def _prism_edges(n, k, l, h):
+    """Для произвольного H проверяем условие упаковки только на самом H."""
+    edges = _fixed_edges(n, 2, h, prism.candidate(n, k, l))
+    if edges is not None:
+        return edges
+    perm = prism.fixed(rebuild(n, k, 1, 0, h))
+    if perm:
+        return tuple((i, n + (v + s) % n) for i, v in enumerate(perm) for s in range(l))
+    if perm == () and l == 1:
+        return tuple((i, n + i) for i in range(n))
+    return None
+
+
 def _three_edges(n, k, h, cap, w=3, l=2):
     """Сохраняет H. Для большого основания используем явный пример лишь при совпадении."""
     if cap != 2:
         return None
-    if (w, l) == (3, 2) and n % (n - k) == 0:
-        groups = multipartite.parts(rebuild(n, k, 1, 0, h), k)
+    if (w, l) == (3, 2) and (n % (n - k) == 0 or (n - k >= 5 and k <= 2 * (n - k) - 3)):
+        adj = rebuild(n, k, 1, 0, h)
+        groups = multipartite.parts(adj, k)
         if groups:
             return multipartite.construct(groups)
+        special = color_obstruction.construct(adj)
+        if special:
+            return special
     if n == 2 * k + 2:
         if k % 4 in (1, 2):
             return flip_pairs.edges(n, range(n))
@@ -561,6 +638,24 @@ def work(job):
     elif (
         key == "construct"
         and not job["state"]
+        and prism.applies(n, k, w, l)
+        and (edges := _prism_edges(n, k, l, h)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="prism")
+        results = [verified(n, k, w, l, h, edges)]
+    elif (
+        key == "construct"
+        and not job["state"]
+        and (kind := _lift_family(n, k, w, l))
+        and (edges := _fixed_edges(n, w, h, _lift(kind, n, k, w, l))) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction=kind)
+        results = [verified(n, k, w, l, h, edges, 2)]
+    elif (
+        key == "construct"
+        and not job["state"]
         and voltage.applies(n, k, w, l)
         and (edges := _voltage_edges(n, w, h)) is not None
     ):
@@ -580,6 +675,23 @@ def work(job):
         method = "Конструкция"
         stats = dict(construction="three_layers")
         results = [verified(n, k, w, l, h, edges)]
+    elif (
+        key == "construct"
+        and not job["state"]
+        and w >= 3
+        and l >= w - 1
+        and t["lb"] == 3
+        and job["cap"] == 2
+    ):
+        # Между каждой парой слоёв есть биекция. В своём слое нужны
+        # не более двух шагов до прообраза цели, затем ещё один переход.
+        from .extend_pairs import expand as extend_layers
+
+        perm = range(n) if n % 2 else [i ^ 1 for i in range(n)]
+        edges = extend_layers(n, w, l, flip_pairs.edges(n, perm))
+        method = "Конструкция"
+        stats = dict(construction="matched_layers")
+        results = [verified(n, k, w, l, h, edges, 3)]
     elif key == "construct" and not job["state"] and layer_design.applies(n, k, w, l):
         method = "Конструкция"
         e, stats = layer_lift.construct(n, k, w, h)
@@ -651,8 +763,11 @@ def work(job):
                 stats["affine"] = True
         if not initial:
             state = out["state"]
-        done = initial and ((w == 1 and k == n - 1) or (w > 1 and l == n * (w - 1)))
         results.append(verified(n, k, w, l, h, e, d))
+    # При полной внешней степени все переходы вынуждены независимо от
+    # способа построения. Для фиксированного H каталог содержит один граф.
+    if key == "construct" and ((w == 1 and k == n - 1) or (w > 1 and l == n * (w - 1))):
+        done = True
     output = dict(
         results=results,
         stats=stats,

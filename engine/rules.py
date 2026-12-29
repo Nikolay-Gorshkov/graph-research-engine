@@ -1,6 +1,6 @@
 """Воспроизводимые целочисленные границы. В сертификате всегда указана область."""
 
-from . import flip_pairs, layer_design, multipartite
+from . import color_obstruction, flip_pairs, layer_design, multipartite, prism, support_bound, tight_layers
 from .verify import _edges, metrics, rebuild, validate
 
 ## Описания правил, области применения и ссылки на обоснования.
@@ -40,6 +40,11 @@ rule("family", "QR", "Три копии, N=4K+6, K≥8, 2≤L≤4", "4.4")
 rule("three_layers", "QR", "Чётность числа звёзд при W=3, L=2, N=2K+2", "4.6")
 rule("multipartite_three", "R", "Три копии полного q-дольного основания с долями m>2q и L=2", "4.6")
 rule("flip_pairs", "R", "Нет инволюции для двухшагового покрытия трёх слоёв", "4.6")
+rule("prism_pack", "R", "Нет перестановки, вкладывающей дополнение в основание", "4.7")
+rule("color_obstruction", "R", "Нет допустимого образа независимого множества в трёх слоях", "4.6")
+rule("three_far", "R", "Внутреннее расстояние больше двух при W=3, L=2", "4.6")
+rule("tight_layers", "QR", "Спектральный запрет при равенстве числа внешних путей", "4.8")
+rule("tight_fixed", "R", "Профили общих соседей и следы фиксированного основания", "4.8")
 rule("four_layers", "QR", "Равенство в подсчёте путей при W=4, L=3, N=2K+3", "4.5")
 rule("layer_groups", "QR", "Необходимые размеры групп при L=1 и диаметре три", 9)
 rule("triple_count", "QR", "Невозможна двукратная система троек при W≡2 по модулю 3", 9)
@@ -48,6 +53,7 @@ rule("odd_cycles", "R", "Нечётные компоненты дополнен�
 rule("group_capacity", "QR", "Недостаточно переходов даже при выборе наименьшей группы", 9)
 rule("near_capacity", "QR", "Размеры групп и разрезы при K=2W−4", 9)
 rule("layer_support", "QR", "Расстояния и сравнимость окрестностей смежности слоёв при L=1", 10)
+rule("support_deficit", "QR", "Недостаток внешних связей при L=1 и K≤N−3", 10)
 rule("cubic_order", "P", "Ограничения порядка кубического графа при диаметрах три и четыре", 2)
 rule("segments", "QR", "Разбиение маршрута на внутренние отрезки", 5)
 rule("monotone_l", "QR", "При W=2 добавление совершенного паросочетания", 6)
@@ -317,6 +323,26 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
             use("multipartite_three", 3, parts=len(groups), size=n - k)
     if w == 4 and l == 3 and n == 2 * k + 3:
         use("four_layers", 3)
+    if w >= 5 and l == w - 1 and n == 2 * k + w - 1:
+        if "tight_layers" not in disabled and tight_layers.impossible(n, k, w):
+            use("tight_layers", 3)
+        if (
+            h is not None
+            and lb <= 2
+            and "tight_fixed" not in disabled
+            and tight_layers.fixed_impossible(adj, w)
+        ):
+            use("tight_fixed", 3)
+    if h is not None and (w, l) == (2, 1) and n <= 2 * k + 1 and n <= 40 and "prism_pack" not in disabled:
+        if prism.fixed(adj) == ():
+            use("prism_pack", 3)
+    if h is not None and (w, l) == (3, 2):
+        if far:
+            use("three_far", 3)
+        if lb <= 2 and n - k >= 5 and "color_obstruction" not in disabled:
+            witness = color_obstruction.find(adj)
+            if witness is not None:
+                use("color_obstruction", 3, **witness)
     if l == 1 and w >= 4:
         if w > n * n + 1 or w == n * n or (w == n * n + 1 and n not in (7, 57)):
             use("layer_support", 6)
@@ -329,6 +355,15 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
             use("layer_support", 5)
         elif w > n + 1:
             use("layer_support", 4)
+        if (
+            k < n - 2
+            and 4 * n < 3 * w
+            and 2 * w < 3 * n
+            and lb < 5
+            and "support_deficit" not in disabled
+            and not support_bound.four_possible(n, k, w)
+        ):
+            use("support_deficit", 5)
     if l == 1 and w >= 4 and k < n - 1:
         if n < 2 * (w - 1) or k < 2 * w - 5 or (k == 2 * w - 5 and n != 2 * (w - 1)):
             use("layer_groups", 4)

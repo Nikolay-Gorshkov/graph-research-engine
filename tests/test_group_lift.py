@@ -108,7 +108,7 @@ def test_binary_field():
 def test_optimal():
     fields = ((4, 4), (5, 4), (4, 8), (5, 8), (6, 8), (4, 9), (5, 9), (4, 16))
     projective = ((4, 6), (5, 6), (4, 10), (5, 10), (4, 12), (4, 14), (5, 14))
-    for m, r in fields + projective + ((3, 4),):
+    for m, r in fields + projective + ((3, 4), (3, 5), (3, 8), (3, 9), (3, 16)):
         n, k, w = m * r * r, (m - 1) * r, m + 1
         assert unequal_groups.square_impossible(n, k, w)
         if m == 3:
@@ -134,5 +134,5 @@ def test_optimal():
         for i in range(w):
             target = [x // n for x in partner[i * n : (i + 1) * n]]
             assert all(len({target[x] for x in row}) == m for row in adj)
-    for m, r in ((3, 9), (5, 17), (4, 27)):
+    for m, r in ((5, 17), (4, 27)):
         assert group_lift.optimal(m * r * r, (m - 1) * r, m + 1) is None

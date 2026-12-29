@@ -63,7 +63,31 @@ def test_cyclic_cover(n, k):
     _verify(n, k)
 
 
-@pytest.mark.parametrize("n,k", [(26, 6), (51, 8), (74, 9), (94, 12)])
+@pytest.mark.parametrize("n,k", [(108, 12), (108, 13), (147, 14), (147, 16)])
+def test_difference_certificates(n, k):
+    """По обе стороны границы 128 проверяет покрытие и достройку степеней."""
+    _verify(n, k)
+
+
+@pytest.mark.parametrize(
+    "q,first,last,k", [(16, 297, 300, 20), (19, 423, 433, 24), (27, 854, 867, 34), (29, 970, 972, 36)]
+)
+def test_additional_prefixes(q, first, last, k):
+    """Проверяет все новые префиксы, включая дугу Даскалова и обход с шагом три."""
+    assert q * q + q + 1 < first <= last
+    for n in range(first, last + 1):
+        _verify(n, k)
+
+
+@pytest.mark.parametrize("r", range(3, 19))
+def test_three_square_groups(r):
+    """В диапазоне четырёх слоёв покрыты все r, включая составные 6, 10, 12, 14, 15, 18."""
+    _verify(3 * r * r, 2 * r)
+
+
+@pytest.mark.parametrize(
+    "n,k", [(26, 6), (51, 8), (74, 9), (94, 12), (108, 12), (147, 14), (300, 20), (507, 26)]
+)
 def test_explicit_and_resume(n, k):
     """Явный режим не подменяется. Восстановление не меняет траекторию."""
     assert _start(n, k, start="cyclic")["diameter"] > 2

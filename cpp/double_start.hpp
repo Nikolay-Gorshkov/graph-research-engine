@@ -527,6 +527,37 @@ inline Edges complete(Graph& g, int k) {
 }
 
 /**
+ * @brief Короткие сертификаты для продолжения неудачного жадного обхода.
+ *
+ * Каждая метка даёт одну копию. Достаточно любого префикса длины s≥2,
+ * содержащего 1 и 0. Все ограничения степени заново проверяются в take.
+ * Для q=16,27 метки подобраны обменами точек с минимизацией превышений
+ * квот. При q=19 использована (52,4)-дуга Даскалова, см. Daskalov,
+ * Wassermann, The best known (n, r)-arcs in PG(2, 19), §2,
+ * https://epub.uni-bayreuth.de/id/eprint/3397/1/arcs_in_PG_2_19.pdf
+ * Точке с номером i в цикле singer (a=0,b=4,c=2) отвечает 2i−44 mod 381.
+ */
+inline std::vector<int> copy_prefix(int q, int t) {
+    if (q == 16 && t >= 3)
+        return {1,   0,   2,   16,  18,  22,  27,  35,  63,  94,  107, 116, 127, 128,
+                130, 132, 164, 199, 202, 205, 215, 218, 231, 244, 249, 250, 259};
+    if (q == 19 && t >= 4)
+        return {1,   0,   2,   10,  13,  18,  20,  26,  28,  42,  49,  55,  75,
+                77,  82,  84,  87,  91,  110, 114, 117, 134, 136, 148, 149, 152,
+                159, 163, 179, 190, 192, 193, 207, 217, 231, 242, 247, 252, 258,
+                268, 270, 277, 296, 301, 302, 313, 315, 324, 329, 352, 360, 363};
+    if (q == 27 && t >= 6)
+        return {1,   0,   8,   17,  21,  25,  43,  46,  48,  51,  53,  61,  65,  66,  71,  73,
+                90,  100, 119, 132, 133, 135, 149, 157, 158, 162, 197, 200, 215, 239, 250, 252,
+                258, 262, 265, 273, 277, 279, 283, 305, 317, 321, 325, 330, 331, 333, 342, 344,
+                346, 368, 369, 372, 373, 374, 375, 386, 387, 391, 408, 413, 421, 427, 430, 445,
+                446, 448, 452, 460, 471, 475, 497, 509, 516, 524, 529, 547, 551, 560, 564, 574,
+                581, 593, 595, 596, 604, 605, 606, 610, 616, 624, 627, 629, 632, 638, 641, 645,
+                648, 656, 659, 663, 668, 677, 692, 700, 707, 730, 733, 736, 745, 753};
+    return {};
+}
+
+/**
  * @brief Увеличивает порядок графа Зингера без увеличения диаметра.
  *
  * Общий принцип копирования см. PolarFly, §VI.A (SC 2022).
@@ -546,7 +577,9 @@ inline Edges complete(Graph& g, int k) {
  * Путь 0,2,−2,…,1 продолжаем путём из копий, начиная копией 1 и заканчивая
  * копией 0. Оба исходных конца имели петли. Для s=1 берём копию z.
  */
-inline Edges enlarged(int n, int k) {
+inline Edges enlarged(int n, int k, bool* reserve = nullptr) {
+    if (reserve)
+        *reserve = false;
     int q = 2;
     while ((q + 1) * (q + 1) + q + 2 < n)
         ++q;
@@ -606,7 +639,7 @@ inline Edges enlarged(int n, int k) {
             copies.push_back(x);
             return true;
         };
-        for (int step = 1; step < d && int(copies.size()) < s; step *= 2) {
+        auto traverse = [&](int step) {
             free = capacity;
             copies.clear();
             take(1);
@@ -614,9 +647,23 @@ inline Edges enlarged(int n, int k) {
             for (int x = step; x && int(copies.size()) < s; x = (x + step) % m)
                 if (x != 1)
                     take(x);
+        };
+        for (int step = 1; step < d && int(copies.size()) < s; step *= 2)
+            traverse(step);
+        if (int(copies.size()) < s && reserve)
+            *reserve = true;
+        if (int(copies.size()) < s && m % 3)
+            traverse(3);
+        if (int(copies.size()) < s) {
+            const auto prefix = copy_prefix(q, t);
+            if (int(prefix.size()) < s)
+                return {};
+            free = capacity;
+            copies.clear();
+            for (int j = 0; j < s; ++j)
+                if (prefix[j] < 0 || prefix[j] >= m || !take(prefix[j]))
+                    return {};
         }
-        if (int(copies.size()) != s)
-            return {};
         std::swap(copies[1], copies.back());
     }
     auto pos = [m](int x) { return x % 2 ? m - x : (x ? x - 1 : 0); };
@@ -636,6 +683,58 @@ inline Edges enlarged(int n, int k) {
 }
 
 /**
+ * @brief Проверяет разности, строит граф сумм и достраивает степени.
+ *
+ * Для x−y=b−b' вершина b−x=b'−y служит общим соседом x,y.
+ * Если этот сосед совпал с концом, достаточно прямого ребра.
+ * При нечётном n удваиваем отметки и размечаем цикл по суммам 0 и 2,
+ * добавляя замыкающее ребро 0–1, если его нет. При чётном n среди
+ * отметок есть пара с разностью 2. Сдвигаем её в 1,3 и идём по циклу
+ * 0,1,2,−1,4,−3,…,3. Затем complete устраняет все дефициты степени.
+ */
+inline Edges from_basis(int n, int k, const std::vector<int>& marks) {
+    if (int(marks.size()) > k || n < 3)
+        return {};
+    std::vector<bool> used(n), covered(n);
+    for (int x : marks) {
+        if (x < 0 || x >= n || used[x])
+            return {};
+        used[x] = true;
+    }
+    if (!used[0] || !used[1])
+        return {};
+    for (int x : marks)
+        for (int y : marks)
+            covered[(x + n - y) % n] = true;
+    if (std::find(covered.begin(), covered.end(), false) != covered.end())
+        return {};
+    int offset = 0;
+    if (!(n % 2)) {
+        int p = 0;
+        while (!(used[p] && used[(p + 2) % n]))
+            ++p;
+        offset = 1 - p;
+    }
+    auto pos = [=](int x) {
+        if (n % 2)
+            return x % 2 ? n - x : (x ? x - 1 : 0);
+        return x % 2 ? (n + 1 - x) % n + 1 : x;
+    };
+    Graph g(n, k);
+    for (int a : marks) {
+        const int b = n % 2 ? 2 * a % n : (n + a + offset) % n;
+        for (int x = 0; x < n; ++x) {
+            const int y = (b - x + n) % n;
+            if (x < y)
+                g.add(pos(x), pos(y));
+        }
+    }
+    if (n % 2 && !g.has(0, n - 1))
+        g.add(0, n - 1);
+    return complete(g, k);
+}
+
+/**
  * @brief Короткий поиск разностного базиса в циклической группе.
  *
  * Противоположные разности отвечают одной паре отметок, поэтому
@@ -643,13 +742,11 @@ inline Edges enlarged(int n, int k) {
  * У каждой новой отметки максимизируем число дополнительных расстояний.
  * При равенстве берём первую по циклу, начиная из разных точек.
  * Доверяем только полному покрытию, неудача не даёт нижней оценки.
- *
- * При нечётном n размечаем цикл по суммам 0 и 2, добавляя замыкающее
- * ребро 0–1, если его нет. При чётном n среди отметок есть пара с
- * разностью 2. Сдвигаем её в 1,3 и идём по циклу 0,1,2,−1,4,−3,…,3.
- * Как и в sum_graph, петли удаляются, оставшиеся дефициты равны 1.
  */
 inline Edges modular(int n, int k) {
+    // Второе свидетельство отжига, уже за пределами одного слова.
+    if (n == 147)
+        return from_basis(n, k, {0, 1, 18, 34, 46, 60, 72, 92, 95, 97, 101, 108, 116, 138});
     const int m = n / 2;
     if (n > 128 || k * (k - 1) / 2 < m)
         return {};
@@ -692,32 +789,13 @@ inline Edges modular(int n, int k) {
         }
         if (covered != full)
             continue;
-        int offset = 0;
-        if (!(n % 2)) {
-            int p = 0;
-            while (!(used[p] && used[(p + 2) % n]))
-                ++p;
-            offset = 1 - p;
-        }
-        auto pos = [=](int x) {
-            if (n % 2)
-                return x % 2 ? n - x : (x ? x - 1 : 0);
-            return x % 2 ? (n + 1 - x) % n + 1 : x;
-        };
-        Graph g(n, k);
-        for (int a : marks) {
-            const int b = n % 2 ? 2 * a % n : (n + a + offset) % n;
-            for (int x = 0; x < n; ++x) {
-                const int y = (b - x + n) % n;
-                if (x < y)
-                    g.add(pos(x), pos(y));
-            }
-        }
-        if (n % 2 && !g.has(0, n - 1))
-            g.add(0, n - 1);
-        if (auto chords = complete(g, k); !chords.empty())
+        if (auto chords = from_basis(n, k, marks); !chords.empty())
             return chords;
     }
+    // Короткое свидетельство найдено вне GRE отжигом по числу
+    // недостающих разностей. Проверяется так же, как жадные решения.
+    if (n == 108)
+        return from_basis(n, k, {0, 1, 3, 9, 36, 41, 43, 59, 72, 87, 91, 97});
     return {};
 }
 
@@ -766,6 +844,73 @@ inline Edges extended_rows(int n, int k) {
     return complete(g, k);
 }
 
+/**
+ * @brief Три группы размера q² для любой степени простого q.
+ *
+ * Группа C состоит из точек (u,v) аффинной плоскости. В A(x,y) берём
+ * прямую v=xu+y, в B(x,y) такую же при x≠0, а в B(0,y) прямую u=y.
+ * Соединяем точки с содержащими их прямыми, а A и B с равными x —
+ * полным двудольным графом. Степень 2q. Любые две точки лежат на прямой,
+ * прямые разных классов x пересекаются. Прямые одного класса смежны
+ * или имеют общего соседа в другой группе. От точки до любой прямой
+ * можно пройти через прямую того же класса в другой группе.
+ *
+ * Направленной дуге u→v отвечает тройка A(u,v−u²), C(u,v),
+ * B(v,v−vu) при v≠0 или B(0,u) при v=0. Каждая вершина использована
+ * один раз, так как при фиксированном v≠0 отображение u→v−vu взаимно
+ * однозначно. Последняя вершина тройки смежна с первой любой тройки
+ * v→w. Эйлеров обход полного орграфа с петлями даёт гамильтонов цикл.
+ * Идём от 0 до q−1 и обратно. По пути туда вставляем в каждой вершине
+ * петлю и двуциклы со всеми большими номерами, кроме следующего.
+ */
+inline Edges three_groups(int n, int k) {
+    if (n % 3 || 4 * (n / 3) > k * k)
+        return {};
+    int q = 2;
+    while (3 * q * q < n)
+        ++q;
+    if (3 * q * q != n)
+        return {};
+    Field field(q);
+    if (field.powers.empty())
+        return {};
+    const auto& sum = field.sum;
+    const auto& product = field.product;
+    std::vector<int> neg(q);
+    for (int x = 0; x < q; ++x)
+        for (int y = 0; y < q; ++y)
+            if (!sum[x][y])
+                neg[x] = y;
+    std::vector<int> a(q * q), b(q * q), c(q * q);
+    int pos = 0;
+    auto visit = [&](int u, int v) {
+        a[u * q + sum[v][neg[product[u][u]]]] = pos++;
+        c[u * q + v] = pos++;
+        b[v * q + (v ? sum[v][neg[product[v][u]]] : u)] = pos++;
+    };
+    for (int u = 0; u < q; ++u) {
+        visit(u, u);
+        for (int v = u + 2; v < q; ++v) {
+            visit(u, v);
+            visit(v, u);
+        }
+        if (u + 1 < q)
+            visit(u, u + 1);
+    }
+    for (int u = q - 1; u > 0; --u)
+        visit(u, u - 1);
+    Graph g(n, k);
+    for (int x = 0; x < q; ++x)
+        for (int y = 0; y < q; ++y)
+            for (int u = 0; u < q; ++u) {
+                const int v = sum[product[x][u]][y];
+                g.add(a[x * q + y], b[x * q + u]);
+                g.add(a[x * q + y], c[u * q + v]);
+                g.add(b[x * q + y], c[x ? u * q + v : y * q + u]);
+            }
+    return complete(g, k);
+}
+
 /// Пустой результат означает, что требуется обычный поиск.
 inline Edges construct(int n, int k) {
     if (n > k * k + 1 || n <= 2 * k + 4)
@@ -776,10 +921,17 @@ inline Edges construct(int n, int k) {
         return chords;
     if (auto chords = sum_graph(n, k); !chords.empty())
         return chords;
-    if (auto chords = enlarged(n, k); !chords.empty())
-        return chords;
+    // Новые обходы не заменяют прежние успешные старты.
+    bool reserve;
+    auto projected = enlarged(n, k, &reserve);
+    if (!projected.empty() && !reserve)
+        return projected;
     if (auto chords = extended_rows(n, k); !chords.empty())
         return chords;
-    return modular(n, k);
+    if (auto chords = modular(n, k); !chords.empty())
+        return chords;
+    if (!projected.empty())
+        return projected;
+    return three_groups(n, k);
 }
 } // namespace gre::search::double_start

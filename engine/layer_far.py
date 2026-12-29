@@ -1,4 +1,4 @@
-"""Опора диаметра три на предельном числе полных слоёв. См. docs/layer_far.md."""
+"""Опора диаметра три при числе полных слоёв до предельного. См. docs/layer_far.md."""
 
 
 def limit(n):
@@ -18,7 +18,10 @@ def support(n, w):
     @param w Число слоёв.
     @return Кортеж внешних рёбер в нумерации слоёв с нуля, с повторением кратностей.
     """
-    if n < 4 or w != limit(n):
+    if n < 4 or n * w % 2:
+        return None
+    maximum = limit(n)
+    if w != maximum and not 2 * n < w < maximum:
         return None
     m, odd = divmod(n, 2)
     a = 2 if n == 4 else m + 1
@@ -35,11 +38,14 @@ def support(n, w):
     if odd:
         edges.append((ports[0].pop(0), ports[1].pop(0)))
 
-    # Удаляем две последние клетки квадрата при чётном N. Для N=4 доска пуста.
+    # Оставляем начало доски в порядке строк. Если клеток меньше, чем при
+    # предельном W, напрямую соединяем оставшиеся свободные концы двух групп.
     rest = range(2 + 2 * a, w)
     width = m + 1 if odd else m - 1
-    needed = [n - 2] * len(rest)
-    for i, (v, s, t) in enumerate(zip(rest, *ports, strict=True)):
+    size = len(rest)
+    edges.extend(zip(ports[0][size:], ports[1][size:], strict=True))
+    needed = [n - 2] * size
+    for i, (v, s, t) in enumerate(zip(rest, ports[0][:size], ports[1][:size], strict=True)):
         edges.extend(((s, v), (t, v)))
         for earlier in (range(i - i % width, i), range(i % width, i, width)):
             for j in earlier:

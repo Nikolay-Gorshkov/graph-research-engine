@@ -28,13 +28,18 @@ def test_reference_archive():
     values = regression()["groups"]
     assert [values[k]["rows"] for k in "PQR"] == [113, 244, 5551]
     assert [values[k]["old_equal"] for k in "PQR"] == [109, 229, 5191]
-    for k, expected in zip("PQR", (110, 234, 5257), strict=True):
+    for k, expected in zip("PQR", (110, 234, 5259), strict=True):
         assert values[k]["new_equal"] >= expected
 
 
 @pytest.mark.parametrize(
     "args,old,new,name",
     [
+        ((8, 3, 3, 2, 2, ((0, 4), (1, 5), (2, 6), (3, 7))), 2, 3, "flip_pairs"),
+        ((8, 3, 3, 2, 2, ((0, 2), (1, 5), (3, 6), (4, 7))), 2, 2, None),
+        ((8, 3, 3, 2, 2), 2, 2, None),
+        ((12, 5, 3, 2, 2), 2, 3, "three_layers"),
+        ((14, 6, 3, 2, 2), 2, 3, "three_layers"),
         ((8, 3, 4, 1, 2), 3, 4, "layer_groups"),
         ((11, 4, 4, 3, 2), 2, 3, "four_layers"),
         ((6, 3, 4, 1, 2, BIPARTITE), 3, 4, "link_cycles"),
@@ -81,6 +86,11 @@ def test_formula(args, old, new, name):
     assert step not in rules.bound(*args, disabled=[name])[1]
     with pytest.raises(ValueError):
         evidence._formula(task, dict(step, lb=new + 1), h, cap, {})
+    if name == "flip_pairs":
+        with pytest.raises(ValueError):
+            evidence._formula(task, step, None, cap, {})
+        with pytest.raises(ValueError):
+            evidence._formula(task, step, ((0, 2), (1, 5), (3, 6), (4, 7)), cap, {})
     if name == "link_cycles":
         for other in (None, PRISM):
             with pytest.raises(ValueError):

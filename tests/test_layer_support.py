@@ -137,3 +137,32 @@ def test_support_boundary():
             assert len(solutions) == int(w == 9 and k == 4)
             assert all(len(row) == 6 for g in solutions for row in g)
             assert bound(6, k, w, 1)[0] == (4 if solutions else 5)
+
+
+def test_latin_counts():
+    from research.latin_classes import (
+        _action,
+        contributions,
+        counts,
+        direct_three,
+        fixed_squares,
+        image,
+        latin_count,
+        latin_squares,
+        power,
+    )
+
+    for m in (3, 4):
+        squares = latin_squares(m)
+        for cycles, period, _, fixed in contributions(m):
+            _, perm = _action(m, cycles, period)
+            direct = 1
+            for k in cycles:
+                action = power(perm, k)
+                direct *= sum(image(t, action) == t for t in squares)
+            assert fixed == direct
+    assert counts(3) == (654444626054133841920, direct_three())
+    assert counts(3)[1] == 1803473947551760
+    assert counts(4)[1] == 23684115327043024066415341005373440
+    for m, n in ((3, 12), (4, 576), (5, 161280), (6, 812851200)):
+        assert latin_count(m) == fixed_squares(tuple(range(3 * m))) == n

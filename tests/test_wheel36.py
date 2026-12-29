@@ -84,3 +84,24 @@ def test_binary(n):
         assert len(wheel36.distances(graph)) == d
     if n == 4096:
         assert d == 22
+
+
+def test_exoo_and_periods():
+    periods = {96, 98, 100, 102, 104, 108, 110}
+    for n, chords in wheel36.large_starts().items():
+        result, d = auto(n)
+        assert result == chords
+        assert d == metrics(rebuild(n, 3, 1, 0, chords))["diameter"]
+        assert d == (6 if n <= 88 or n in periods or n == 132 else 7)
+        if n in periods or n == 132:
+            assert bound(n, 3)[0] == 6
+        else:
+            assert bound(n, 3)[0] < d
+    assert wheel36.distances(wheel36.wheel(132, wheel36.exoo())) == (198, 396, 789, 1558, 2997, 2708)
+
+
+def test_period_rejected():
+    with pytest.raises(ValueError):
+        wheel36.periodic(10, (3, 4, 5))
+    with pytest.raises(ArithmeticError):
+        wheel36.periodic(10, (2, 3))

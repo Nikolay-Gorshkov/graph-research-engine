@@ -6,7 +6,17 @@ from functools import lru_cache
 
 from . import _native as core
 from . import archive as dbs
-from . import journal, layer_blocks, layer_coloring, layer_design, layer_lift, layer_odd, layer_pairs
+from . import (
+    flip_pairs,
+    journal,
+    layer_blocks,
+    layer_coloring,
+    layer_design,
+    layer_lift,
+    layer_odd,
+    layer_pairs,
+    three_layers,
+)
 from .archive import checkpoint, graph, one, task, wheel
 from .codec import all_edges, pairs, ring, virtual_at
 from .verify import check, rebuild
@@ -83,11 +93,15 @@ def _construction_parent(db, sid, p, q, special):
     ref = dbs.remember(db, n, k, witness[0], 2)
     if not one(db, "SELECT 1 FROM graphs WHERE task=? AND wheel=?", p["id"], ref):
         dbs.publish(db, sid, p, [witness], "Конструкция", 0, {})
-    return dbs.ensure(db, sid, n, k, w, 1, ref, q["id"])
+    return dbs.ensure(db, sid, n, k, w, q["l"], ref, q["id"])
 
 
-def _selected(n, k, w):
+def _selected(n, k, w, l=1):
     """Задаёт основание совместной конструкции и ожидаемый диаметр цилиндра."""
+    if (w, l) == (3, 2):
+        return three_layers.candidate(n, k), 2 if k % 4 in (0, 3) else 3
+    if l != 1:
+        return None, 3
     special = layer_blocks.candidate(n, k, w)
     if not special and n >= 4 * (w - 1) - 2:
         return layer_coloring.candidate(n, k, w), 4
@@ -106,8 +120,8 @@ def parent_task(db, sid, q, catalog):
     if not p["ub"]:
         return None
     special, goal = None, 3
-    if not q["proved"] and q["l"] == 1:
-        special, goal = _selected(q["n"], q["k"], q["w"])
+    if not q["proved"]:
+        special, goal = _selected(q["n"], q["k"], q["w"], q["l"])
     if special or (
         not q["proved"]
         and layer_design.applies(q["n"], q["k"], q["w"], q["l"])
@@ -272,6 +286,10 @@ def prepare(db, sid, t, cfg, ms):
     if t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
+    elif t["ub"] and t["ub"] > 2 and not t["proved"] and (w, l) == (3, 2) and n == 2 * k + 2:
+        improve = t["ub"] > 3 and cap == 2
+        if cap == 2 and t["ub"] == 3 and k % 4 in (0, 3):
+            improve = _three_edges(n, k, h, cap) is not None
     elif t["ub"] and t["ub"] > 3 and not t["proved"] and l == 1 and w >= 4:
         # Используем новое основание, только если оно совпадает с фиксированным.
         special, goal = _selected(n, k, w)
@@ -393,6 +411,23 @@ def expand(db, jobs, slots):
     return result
 
 
+def _three_edges(n, k, h, cap):
+    """Сохраняет H. Для большого основания используем явный пример лишь при совпадении."""
+    if cap != 2:
+        return None
+    if k % 4 in (1, 2):
+        return flip_pairs.edges(n, range(n))
+    if n <= 80:
+        perm = flip_pairs.find(rebuild(n, k, 1, 0, h))
+        if perm is not None:
+            return flip_pairs.edges(n, perm or range(n))
+    example = three_layers.candidate(n, k)
+    if pairs(h) == example[0]:
+        return example[1]
+    base, edges = canonical(n, 3, *example)
+    return edges if base == pairs(h) else None
+
+
 def _block_edges(n, k, w, h):
     """Переносит переходы на фиксированное основание только при совпадении хорд."""
     if layer_pairs.applies(n, k, w, 1):
@@ -475,6 +510,16 @@ def work(job):
         method = "Неявный каталог"
         results = [verified(n, k, w, l, h, virtual_at(n, l, 0), 3 if l == 1 and k < n - 1 else 2)]
         done = True
+    elif (
+        key == "construct"
+        and not job["state"]
+        and (w, l) == (3, 2)
+        and n == 2 * k + 2
+        and (edges := _three_edges(n, k, h, job["cap"])) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="three_layers")
+        results = [verified(n, k, w, l, h, edges)]
     elif key == "construct" and not job["state"] and layer_design.applies(n, k, w, l):
         method = "Конструкция"
         e, stats = layer_lift.construct(n, k, w, h)

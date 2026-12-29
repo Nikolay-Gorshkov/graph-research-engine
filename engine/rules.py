@@ -1,6 +1,6 @@
 """Воспроизводимые целочисленные границы. В сертификате всегда указана область."""
 
-from . import layer_design
+from . import flip_pairs, layer_design
 from .verify import _edges, metrics, rebuild, validate
 
 ## Описания правил, области применения и ссылки на обоснования.
@@ -36,6 +36,8 @@ rule("returns", "QR", "Неизбежные возвраты во внутрен
 rule("far", "QR", "Дальние пары требуют двух внешних рёбер", "4.1")
 rule("overlap", "QR", "Вогнутая оценка покрытия замкнутыми окрестностями", "4.2")
 rule("family", "QR", "Три копии, N=4K+6, K≥8, 2≤L≤4", "4.4")
+rule("three_layers", "QR", "Чётность числа звёзд при W=3, L=2, N=2K+2", "4.6")
+rule("flip_pairs", "R", "Нет инволюции для двухшагового покрытия трёх слоёв", "4.6")
 rule("four_layers", "QR", "Равенство в подсчёте путей при W=4, L=3, N=2K+3", "4.5")
 rule("layer_groups", "QR", "Необходимые размеры групп при L=1 и диаметре три", 9)
 rule("triple_count", "QR", "Невозможна двукратная система троек при W≡2 по модулю 3", 9)
@@ -295,6 +297,11 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
             break
         use("segments", lb + 1, cross=cross, cap=cap)
     # Сначала воспроизводим прежние сертификаты, включая шаги segments.
+    if w == 3 and l == 2 and n == 2 * k + 2:
+        if k % 4 in (1, 2):
+            use("three_layers", 3)
+        elif h is not None and "flip_pairs" not in disabled and flip_pairs.find(adj) == ():
+            use("flip_pairs", 3)
     if w == 4 and l == 3 and n == 2 * k + 3:
         use("four_layers", 3)
     if l == 1 and w >= 4:

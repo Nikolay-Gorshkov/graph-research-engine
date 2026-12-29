@@ -403,7 +403,7 @@ def _orbits(n, k, w, l, adj, four):
             yield 3, _affine(n, w, l, forms[: (l + 1) // 2])
 
 
-def _radius(n, w, adj, ports, limit):
+def _radius(n, w, adj, local, ports, limit):
     """Битовые шары всех представителей орбит, по одному из каждого номера.
 
     Сдвиг слоя — автоморфизм. Шар радиуса r+1 вершины (0,x) равен
@@ -413,8 +413,22 @@ def _radius(n, w, adj, ports, limit):
     """
     size = n * w
     full = (1 << size) - 1
+    balls = [mask | sum(1 << y for y in row) for mask, row in zip(local, ports, strict=True)]
+    if limit == 3:
+        # dist(0,y) ≤ 3 тогда и только тогда, когда B₂(0) пересекает B₁(y).
+        # Сначала пробуем опровергнуть это для одной исходной вершины.
+        two = reduce(or_, map(balls.__getitem__, adj[0]))
+        for y in ports[0]:
+            shift, x = divmod(y, n)
+            d = shift * n
+            two |= (balls[x] << d) & full | (balls[x] >> (size - d))
+        for d in range(n, size, n):
+            # Поворачиваем B₂ назад вместо поворота каждого B₁ вперёд.
+            rolled = (two >> d) | (two << (size - d))
+            for mask in balls:
+                if not rolled & mask:
+                    return None
     rows = [row + ext for row, ext in zip(adj, ports, strict=True)]
-    balls = [sum(1 << y for y in row) for row in rows]
     for distance in range(2, limit + 1):
         lookup = [(x << h) & full | (x >> (size - h)) for h in range(0, size, n) for x in balls]
         values = (reduce(or_, map(lookup.__getitem__, row)) for row in rows)
@@ -453,17 +467,23 @@ def _four_allowed(n, k, w, l):
 
 
 @lru_cache(maxsize=128)
-def _cyclic(n, k, w, l, h):
+def _cyclic(n, k, w, l, h, joint):
     """Проверяет все орбиты, включая петли фактора с антиподным сдвигом."""
     from . import rules
 
     four = rules.segment_bound(n, k, w, l, n, 3) < n * (w - 1)
-    if four and not _four_allowed(n, k, w, l):
+    # В совместном старте меняем основание ради четырёх шагов только
+    # при доказанном запрете трёх. Иначе четвёртый шар строить незачем.
+    allow_four = _four_allowed(n, k, w, l) and (
+        not joint or rules.bound(n, k, w, l, rules.bound(n, k)[0])[0] >= 4
+    )
+    if four and not allow_four:
         return None, 4
     adj = [[x, (x + 1) % n, (x - 1) % n] for x in range(n)]
     for x, y in h:
         adj[x].append(y)
         adj[y].append(x)
+    local = [sum(1 << y for y in row) for row in adj]
     fallback = None
     for goal, arcs in _orbits(n, k, w, l, adj, four):
         ports = [[] for _ in range(n)]
@@ -473,8 +493,8 @@ def _cyclic(n, k, w, l, h):
                 ports[y].append(x + n * (w - d))
         if any(len(row) != l or len(set(row)) != l for row in ports):
             continue
-        limit = 4 if fallback is None and _four_allowed(n, k, w, l) else goal
-        d = _radius(n, w, adj, ports, limit)
+        limit = 4 if fallback is None and allow_four else goal
+        d = _radius(n, w, adj, local, ports, limit)
         if d is not None:
             if d <= 3 or four:
                 return _expand(n, w, ports), d
@@ -520,11 +540,8 @@ def candidate(n, k, w, l):
         if min(len(left), len(right)) >= minimum:
             return h, tuple(_two_colors(n, w, l, left, right))
     if _small(n, k, w, l) and (h := _base(n, k)):
-        from . import rules
-
-        edges, goal = _cyclic(n, k, w, l, h)
-        # Ради четырёх шагов меняем основание только при доказанном запрете трёх.
-        if edges and (goal <= 3 or rules.bound(n, k, w, l, rules.bound(n, k)[0])[0] >= 4):
+        edges, _ = _cyclic(n, k, w, l, h, True)
+        if edges:
             return h, edges
     return None
 
@@ -539,5 +556,5 @@ def construct(n, k, w, l, h):
         if parts:
             return tuple(_two_colors(n, w, l, *parts))
     if _small(n, k, w, l):
-        return _cyclic(n, k, w, l, tuple((x, y) for x, y in h))[0]
+        return _cyclic(n, k, w, l, tuple((x, y) for x, y in h), False)[0]
     return None

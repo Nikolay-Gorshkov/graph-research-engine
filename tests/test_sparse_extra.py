@@ -84,6 +84,44 @@ def test_no_provisional_candidate():
     assert sparse_layers.candidate(64, 5, 5, 2) is None
 
 
+def test_fixed_four_only():
+    """Запрет запасного старта для Q не должен повлиять на R с тем же H."""
+    case = (13, 4, 7, 2)
+    h = sparse_layers._base(*case[:2])
+    assert sparse_layers.candidate(*case) is None
+    edges = sparse_layers.construct(*case, h)
+    assert _graph(*case, h, edges) == 4
+    assert sparse_layers.candidate(*case) is None
+
+
+def test_radius_filter():
+    """Среди девяти схем есть несвязный граф и оба возможных диаметра."""
+    n, w = 6, 4
+    base = nx.cycle_graph(n)
+    base.add_edges_from(((0, 2), (1, 4), (3, 5)))
+    adj = [[x, *base[x]] for x in range(n)]
+    local = [sum(1 << x for x in row) for row in adj]
+    seen = set()
+    for u in range(w - 1):
+        for v in range(w - 1):
+            ports = [[] for _ in range(n)]
+            graph = nx.Graph()
+            for i in range(w):
+                graph.add_edges_from((x + i * n, y + i * n) for x, y in base.edges)
+            for x in range(n):
+                y, d = (x + 1) % n, 1 + (u * x + v) % (w - 1)
+                ports[x].append(y + d * n)
+                ports[y].append(x + (w - d) * n)
+                for i in range(w):
+                    graph.add_edge(x + i * n, y + (i + d) % w * n)
+            diameter = nx.diameter(graph) if nx.is_connected(graph) else None
+            seen.add(diameter)
+            for limit in (3, 4):
+                expected = diameter if diameter and diameter <= limit else None
+                assert sparse_layers._radius(n, w, adj, local, ports, limit) == expected
+    assert seen == {3, 4, None}
+
+
 def test_old_four_bound():
     # Проверяем оценку старого старта для всех чётных L в малой сетке.
     from engine import _native

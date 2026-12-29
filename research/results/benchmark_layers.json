@@ -1,0 +1,23 @@
+{
+  "commit": "e8807e4f0a169b48febe80bc7c8c80a197b9c954",
+  "python": "3.12.8",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "sqlite": "3.50.2",
+  "seed": 20261229,
+  "steps": 1000,
+  "nodes": 100000,
+  "builds": {
+    "base": {
+      "native": "c8f04d259884d790dd47ee56da1021180f7ceb020ce17279f6896be65f647e34",
+      "sources": "e91195e78d471fc4a5a68ba3a5abdc925575262274b26c17829668e84e22484c"
+    },
+    "branch": {
+      "native": "5c4a963796a3d07e20b51eb0786eb2cbc1dc8263bf25820a3c5ebe9b604de3b9",
+      "sources": "82bae191ee5a9f33ea1912e6606ada64050436f66cc5484581088b63deeca15c"
+    },
+    "no_coloring": {
+      "native": "5c4a963796a3d07e20b51eb0786eb2cbc1dc8263bf25820a3c5ebe9b604de3b9",
+      "sources": "82bae191ee5a9f33ea1912e6606ada64050436f66cc5484581088b63deeca15c"
+    }
+  }
+}

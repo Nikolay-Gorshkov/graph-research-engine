@@ -319,7 +319,7 @@ inline Edges sum_graph(int n, int k) {
  * уменьшая остаток до D. Обмен последних двух генераторов обхода в
  * одной левой строке меняет её конечный сдвиг на D и замыкает цикл.
  */
-inline Edges rows(int n, int k) {
+inline Edges rows(int n, int k, std::vector<int>* arcs = nullptr) {
     int q = 3;
     while (2 * q * q < n)
         ++q;
@@ -366,6 +366,18 @@ inline Edges rows(int n, int k) {
             pos[right(b, sum[z][product[scale][order[j]]])] = 2 * q * a + q + j;
         }
         y = sum[sum[z][product[scale][order.back()]]][neg(product[b][next])];
+    }
+    if (arcs) {
+        const int b = product[inverse][order.back()];
+        // Первая точка слева (0,0), последняя справа (b,0), так как
+        // между ними есть замыкающее ребро. Обе принадлежат параболам.
+        *arcs = {n - 1, 0};
+        for (int i = 0; i < q; ++i) {
+            if (i != 0)
+                arcs->push_back(pos[left(i, product[i][i])]);
+            if (i != b)
+                arcs->push_back(pos[right(i, sum[product[i][i]][neg(product[b][b])])]);
+        }
     }
     Edges chords;
     chords.reserve(n * (k - 2) / 2);
@@ -443,6 +455,317 @@ inline Edges twist(int n) {
     return chords;
 }
 
+/**
+ * @brief Достройка графа, уже содержащего выделенный цикл, до степени k.
+ *
+ * Нумеруем оставшиеся концы последовательно по вершинам и соединяем
+ * первую половину со второй. Если максимальный дефицит D не превосходит
+ * половины суммы S, петли невозможны. Пары, занятые ранее, откладываем.
+ * Для отложенной пары uv подбираем другую пару xy, чтобы поставить ux,vy.
+ * Меняем лишь дополнительные рёбра, поэтому диаметр не увеличивается.
+ *
+ * При S>2(k+1)D обмен всегда возможен. Среди S ориентированных пар не более
+ * (k+1)D имеют начало в замкнутой окрестности u и столько же — конец
+ * в замкнутой окрестности v. Сама uv исключена в обоих направлениях.
+ * При меньшем S пробуем тот же алгоритм, но успех не гарантирован.
+ */
+inline Edges complete(Graph& g, int k) {
+    std::vector<int> stubs;
+    int largest = 0;
+    for (int u = 0; u < g.n; ++u) {
+        const int deficit = k - int(g.rows[u].size());
+        if (deficit < 0 || !g.has(u, (u + 1) % g.n))
+            return {};
+        largest = std::max(largest, deficit);
+        stubs.insert(stubs.end(), deficit, u);
+    }
+    const int half = int(stubs.size()) / 2;
+    if (stubs.size() % 2 || largest > half)
+        return {};
+    Edges added, pending;
+    auto join = [&](int x, int y) {
+        g.add(x, y);
+        added.emplace_back(x, y);
+    };
+    for (int i = 0; i < half; ++i) {
+        const int u = stubs[i], v = stubs[half + i];
+        if (g.has(u, v))
+            pending.emplace_back(u, v);
+        else
+            join(u, v);
+    }
+    while (!pending.empty()) {
+        auto [u, v] = pending.back();
+        pending.pop_back();
+        auto exchange = [&](Edges& pairs, bool linked) {
+            for (auto& pair : pairs) {
+                auto [x, y] = pair;
+                if (u == x || v == y || g.has(u, x) || g.has(v, y))
+                    std::swap(x, y);
+                if (u == x || v == y || g.has(u, x) || g.has(v, y))
+                    continue;
+                if (linked)
+                    g.erase(x, y);
+                pair = pairs.back();
+                pairs.pop_back();
+                join(u, x);
+                join(v, y);
+                return true;
+            }
+            return false;
+        };
+        if (!exchange(added, true) && !exchange(pending, false))
+            return {};
+    }
+    Edges chords;
+    chords.reserve(g.n * (k - 2) / 2);
+    for (int u = 0; u < g.n; ++u)
+        for (int v : g.rows[u])
+            if (1 < v - u && v - u < g.n - 1)
+                chords.emplace_back(u, v);
+    return chords;
+}
+
+/**
+ * @brief Увеличивает порядок графа Зингера без увеличения диаметра.
+ *
+ * Общий принцип копирования см. PolarFly, §VI.A (SC 2022).
+ * Пусть B=2A, где A — совершенное разностное множество порядка q+1.
+ * В графе сумм на m=q²+q+1 вершинах копия точки x соединяется со всеми
+ * старыми вершинами B−x, включая x при наличии петли. Любые две вершины
+ * имеют общего старого соседа либо смежны, даже при повторении копий.
+ *
+ * Берём копии из C=z+1−B, где z,z+1 лежат в B. Тогда 0,1 лежат в C.
+ * Каждая старая вершина v получает не более двух рёбер за полный проход C.
+ * Действительно, x=z+1−b и v+x=b' дают b+b'=v+z+1, а в B сумма однозначно
+ * определяет неупорядоченную пару по единственности ненулевых разностей.
+ * Поэтому при s=n−m≥2 достаточно k≥q+1+2⌈s/(q+1)⌉ до этапа достройки.
+ * В частности, при q≥8, 2≤s≤q+1, k=q+3 и чётном nk достройка гарантирована.
+ * Дефицит D≤3, сумма S=2m+q+1+2−s(q+1)≥q²+q+4>6(k+1).
+ *
+ * Путь 0,2,−2,…,1 продолжаем путём из копий, начиная копией 1 и заканчивая
+ * копией 0. Оба исходных конца имели петли. Для s=1 берём копию z.
+ */
+inline Edges enlarged(int n, int k) {
+    int q = 2;
+    while ((q + 1) * (q + 1) + q + 2 < n)
+        ++q;
+    // Наибольшая подходящая степень простого.
+    for (; q >= 2; --q) {
+        int p = 2;
+        while (q % p)
+            ++p;
+        int rest = q;
+        while (rest % p == 0)
+            rest /= p;
+        if (rest == 1)
+            break;
+    }
+    const int d = q + 1, m = q * q + d, s = n - m, t = k - d;
+    // Каждые две копии имеют общего соседа. При нагрузках h_v≤t+[v∈A]
+    // имеем s(s−1)≤Σ h_v(h_v−1)≤(t−1)sd+d(t+1).
+    if (s <= 0 || t < 0 || (s > 1 && t < 2) || s * (s - 1) > (t - 1) * s * d + d * (t + 1))
+        return {};
+    auto sums = singer(m, d);
+    if (sums.empty())
+        return {};
+    std::vector<int> capacity(m, t);
+    std::vector<bool> present(m);
+    for (int& x : sums) {
+        ++capacity[x];
+        x = 2 * x % m;
+        present[x] = true;
+    }
+    int z = 0;
+    while (!(present[z] && present[(z + 1) % m]))
+        ++z;
+    std::vector<int> copies;
+    if (s == 1) {
+        copies.push_back(z);
+    } else if (2 * ((s + d - 1) / d) <= t) {
+        std::vector<int> period{1, 0};
+        for (int b : sums) {
+            const int x = (z + 1 - b + m) % m;
+            if (x > 1)
+                period.push_back(x);
+        }
+        for (int i = 0; i < s; ++i)
+            copies.push_back(period[i % d]);
+        std::swap(copies[1], copies.back());
+    } else {
+        // При меньшем бюджете проверяем размещение копий по фактическим квотам.
+        // Шаги 1, 2, 4, … взаимно просты с нечётным m. Каждый порядок
+        // просматривает все точки и не зависит от состояния поиска.
+        std::vector<int> free;
+        auto take = [&](int x) {
+            for (int b : sums)
+                if (!free[(b - x + m) % m])
+                    return false;
+            for (int b : sums)
+                --free[(b - x + m) % m];
+            copies.push_back(x);
+            return true;
+        };
+        for (int step = 1; step < d && int(copies.size()) < s; step *= 2) {
+            free = capacity;
+            copies.clear();
+            take(1);
+            take(0);
+            for (int x = step; x && int(copies.size()) < s; x = (x + step) % m)
+                if (x != 1)
+                    take(x);
+        }
+        if (int(copies.size()) != s)
+            return {};
+        std::swap(copies[1], copies.back());
+    }
+    auto pos = [m](int x) { return x % 2 ? m - x : (x ? x - 1 : 0); };
+    Graph g(n, k);
+    for (int b : sums) {
+        for (int x = 0; x < m; ++x) {
+            const int y = (b - x + m) % m;
+            if (x < y)
+                g.add(pos(x), pos(y));
+        }
+        for (int j = 0; j < s; ++j)
+            g.add(m + j, pos((b - copies[j] + m) % m));
+    }
+    for (int j = m; j + 1 < n; ++j)
+        g.add(j, j + 1);
+    return complete(g, k);
+}
+
+/**
+ * @brief Короткий поиск разностного базиса в циклической группе.
+ *
+ * Противоположные разности отвечают одной паре отметок, поэтому
+ * при n≤128 все требуемые расстояния 1,…,⌊n/2⌋ помещаются в одно слово.
+ * У каждой новой отметки максимизируем число дополнительных расстояний.
+ * При равенстве берём первую по циклу, начиная из разных точек.
+ * Доверяем только полному покрытию, неудача не даёт нижней оценки.
+ *
+ * При нечётном n размечаем цикл по суммам 0 и 2, добавляя замыкающее
+ * ребро 0–1, если его нет. При чётном n среди отметок есть пара с
+ * разностью 2. Сдвигаем её в 1,3 и идём по циклу 0,1,2,−1,4,−3,…,3.
+ * Как и в sum_graph, петли удаляются, оставшиеся дефициты равны 1.
+ */
+inline Edges modular(int n, int k) {
+    const int m = n / 2;
+    if (n > 128 || k * (k - 1) / 2 < m)
+        return {};
+    Word distance[129]{};
+    for (int i = 1; i < n; ++i)
+        distance[i] = bit(std::min(i, n - i) - 1);
+    const Word full = ~Word{0} >> (64 - m);
+    constexpr int passes = 24;
+    for (int pass = 0; pass < passes; ++pass) {
+        const int start = pass * n / passes;
+        bool used[128]{};
+        used[0] = used[1] = true;
+        std::vector<int> marks{0, 1};
+        Word covered = 1;
+        while (int(marks.size()) < k) {
+            const int a = int(marks.size());
+            if (2 * (m - std::popcount(covered)) > k * (k - 1) - a * (a - 1))
+                break;
+            int best = -1, point = 0;
+            Word next = 0;
+            for (int i = 0; i < n; ++i) {
+                const int x = start + i < n ? start + i : start + i - n;
+                if (used[x])
+                    continue;
+                Word gain = 0;
+                for (int y : marks)
+                    gain |= distance[std::abs(x - y)];
+                const int count = std::popcount(gain & ~covered);
+                if (count > best) {
+                    point = x;
+                    best = count;
+                    next = covered | gain;
+                    if (count == int(marks.size()) || next == full)
+                        break;
+                }
+            }
+            marks.push_back(point);
+            used[point] = true;
+            covered = next;
+        }
+        if (covered != full)
+            continue;
+        int offset = 0;
+        if (!(n % 2)) {
+            int p = 0;
+            while (!(used[p] && used[(p + 2) % n]))
+                ++p;
+            offset = 1 - p;
+        }
+        auto pos = [=](int x) {
+            if (n % 2)
+                return x % 2 ? n - x : (x ? x - 1 : 0);
+            return x % 2 ? (n + 1 - x) % n + 1 : x;
+        };
+        Graph g(n, k);
+        for (int a : marks) {
+            const int b = n % 2 ? 2 * a % n : (n + a + offset) % n;
+            for (int x = 0; x < n; ++x) {
+                const int y = (b - x + n) % n;
+                if (x < y)
+                    g.add(pos(x), pos(y));
+            }
+        }
+        if (n % 2 && !g.has(0, n - 1))
+            g.add(0, n - 1);
+        if (auto chords = complete(g, k); !chords.empty())
+            return chords;
+    }
+    return {};
+}
+
+/**
+ * @brief Расширение двух семейств строк замкнутыми окрестностями.
+ *
+ * Копия соединена с самой исходной вершиной и её соседями. Две такие
+ * окрестности пересекаются по диаметру исходного графа. За один проход
+ * выбираем по одной точке в каждой строке с обеих сторон, по параболам
+ * y=i² и z=j²−b², где b — последняя правая строка цикла. Каждая старая
+ * вершина имеет не более одной выбранной точки в своей строке и не более
+ * двух среди соседей с другой стороны, по степени квадратного уравнения.
+ * Начало и конец исходного цикла входят в выборку. Между ними добавляем
+ * путь из копий. Их степени не превосходят d+3.
+ */
+inline Edges extended_rows(int n, int k) {
+    int q = 3;
+    while (2 * (q + 1) * (q + 1) < n)
+        ++q;
+    const int m = 2 * q * q, d = q + (q % 2 ? 2 * ((q + 1) / 4) : q / 2);
+    const int s = n - m, t = k - d;
+    if (s <= 0 || t < std::min(s, 3) || (s > 2 && s > 2 * q * (t / 3)))
+        return {};
+    std::vector<int> arcs;
+    auto core = rows(m, d, &arcs);
+    if (core.empty())
+        return {};
+    // При s=1 копия m−1 уже видит вершину 0 в своей замкнутой окрестности.
+    std::vector<int> copies;
+    for (int j = 0; j < s; ++j)
+        copies.push_back(arcs[j % (2 * q)]);
+    if (s > 1)
+        std::swap(copies[1], copies.back());
+    Graph g(n, core);
+    for (int i = 0; i < m; ++i)
+        g.add(i, (i + 1) % m);
+    for (int j = 0; j < s; ++j) {
+        const int x = copies[j];
+        for (int y : g.rows[x])
+            if (y < m)
+                g.add(m + j, y);
+        g.add(m + j, x);
+    }
+    for (int j = m; j + 1 < n; ++j)
+        g.add(j, j + 1);
+    return complete(g, k);
+}
+
 /// Пустой результат означает, что требуется обычный поиск.
 inline Edges construct(int n, int k) {
     if (n > k * k + 1 || n <= 2 * k + 4)
@@ -451,6 +774,12 @@ inline Edges construct(int n, int k) {
         return twist(n);
     if (auto chords = rows(n, k); !chords.empty())
         return chords;
-    return sum_graph(n, k);
+    if (auto chords = sum_graph(n, k); !chords.empty())
+        return chords;
+    if (auto chords = enlarged(n, k); !chords.empty())
+        return chords;
+    if (auto chords = extended_rows(n, k); !chords.empty())
+        return chords;
+    return modular(n, k);
 }
 } // namespace gre::search::double_start

@@ -1,6 +1,8 @@
-"""Качество автоматического старта задачи P относительно GRE 15a96db.
+"""Парное сравнение автоматического старта задачи P в двух версиях GRE.
 
 .venv/bin/python -B research/compare_starts.py --candidate HEAD --out build/starts
+Для сравнения с другой исходной версией добавьте --base 8471722.
+По умолчанию используется 15a96db.
 При незакоммиченных изменениях можно указать --candidate worktree.
 Для короткой проверки запуска служит --limit 10.
 
@@ -246,6 +248,7 @@ def compare(workers, sample, rounds, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--base", default=speed.BASE, help="исходная версия Git, по умолчанию 15a96db")
     parser.add_argument("--candidate", default="HEAD")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--limit", type=int)
@@ -259,7 +262,7 @@ def main():
         root = Path(tmp).resolve()
         builds = {
             key: speed.build(root / key, ref)
-            for key, ref in [("base", speed.BASE), ("candidate", args.candidate)]
+            for key, ref in [("base", args.base), ("candidate", args.candidate)]
         }
         args.out.mkdir(parents=True, exist_ok=True)
         meta = dict(

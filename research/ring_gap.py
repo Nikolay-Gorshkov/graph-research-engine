@@ -74,7 +74,7 @@ def lower_bound(n: int) -> int:
     pair = _square_family(n // 2)
     if pair is not None and gcd(*pair) > 1:
         j, w = pair
-        bound = max(bound, 2 * j + w + 1)
+        bound = max(bound, 2 * j + w + 1 + _two_extra(j, w))
     return bound
 
 
@@ -86,6 +86,162 @@ def _square_family(m: int) -> tuple[int, int] | None:
     if rem or w < 2 or j < w * w or j * (3 * j + 2 * w) != m:
         return None
     return j, w
+
+
+def _two_extra(j: int, w: int) -> bool:
+    """Распознаёт подсемейство с точной разностью два из §5.1."""
+    return j == 2 * w * w and w % 4 == 1 and w >= 5
+
+
+def _no_square(r: int, w: int) -> bool:
+    """Исключает все положительные x=2r−k из доказательства §5.1."""
+    for x in range(1, 2 * r + 1):
+        z = x * (3 * x + 4 * w)
+        for v in range(2 * r - x + 1):
+            number = z + v * v
+            if isqrt(number) ** 2 == number:
+                return False
+    return True
+
+
+def separation_certificate(r: int, j: int, w: int) -> bool:
+    """Достаточные условия D_CR−D_Haar ≥ r при N=2j(3j+2w), без поиска диаметра."""
+    if r < 1 or w < 12 * (r + 1) ** 2 or j < w * w or j % 2 or w % 2:
+        return False
+    for u in range(-r, r + 1):
+        if gcd(j, w + u) == 1 or gcd(j - 2 * u, w + 3 * u) == 1:
+            return False
+    return _no_square(r, w)
+
+
+def _primes_after(lower):
+    """Последовательность малых простых для построения сертификатов."""
+    n = lower + 1
+    while True:
+        if all(n % d for d in range(2, isqrt(n) + 1)):
+            yield n
+        n += 1
+
+
+def _avoid_squares(r, w, modulus, primes):
+    """Убирает по меньшей мере треть оставшихся пар за каждый новый модуль."""
+    if _no_square(r, w):
+        return w
+    pending = [(4 * x, 3 * x * x + v * v) for x in range(1, 2 * r + 1) for v in range(2 * r - x + 1)]
+    while pending:
+        p = next(primes)
+        squares = {i * i % p for i in range((p + 1) // 2)}
+        # Среди p кандидатов найдётся тот, который даёт невычет
+        # не менее чем для трети пар. Нуль считается квадратом.
+        for residue in range(p):
+            survivors = [(a, b) for a, b in pending if (a * residue + b) % p in squares]
+            if 3 * len(survivors) <= 2 * len(pending):
+                w += modulus * ((residue - w) * pow(modulus, -1, p) % p)
+                modulus *= p
+                pending = survivors
+                break
+        else:
+            raise ArithmeticError("Не найден класс вычетов для исключения квадратов")
+    return w
+
+
+def _odd_gap(r):
+    """Строит j,w и нечётное L для второй оси из §5.1."""
+    target = r + 1
+    c = target * target - target + 1
+    j, root, modulus = 0, 1, 2
+    used = set()
+    for u in range(-r, r + 1, 2):
+        for label, value in ((0, c - u), (2 * u, c - 3 * u)):
+            for p in _primes_after(4 * target):
+                if p in used:
+                    continue
+                match = next((v for v in range((p + 1) // 2) if (v * v - value) % p == 0), None)
+                if match is not None:
+                    used.add(p)
+                    break
+            inv = pow(modulus, -1, p)
+            j += modulus * ((label - j) * inv % p)
+            root += modulus * ((match - root) * inv % p)
+            modulus *= p
+    # На каждом [X,2X] не более 4|B|+1 плохих L для данной пары x,v.
+    limit = r * (2 * r + 1) * (32 * r * c + 1) + 1
+    start = limit * modulus
+    root += start
+    for _ in range(limit):
+        w = root * root - c
+        if _no_square(r, w):
+            break
+        root += modulus
+    else:
+        raise ArithmeticError("Исчерпан интервал выбора L")
+    axis = 2 * root + 2 * target - 1
+    # Дополнительное сравнение делает вторую ось примитивной.
+    j += modulus * (-j * pow(modulus, -1, axis) % axis)
+    j = w * w + (j - w * w) % (modulus * axis)
+    return j, w
+
+
+def separation_example(r: int) -> tuple[int, int]:
+    """Строит параметры j,w с точной разностью диаметров r."""
+    if type(r) is not int or r < 1:
+        raise ValueError("Разрыв должен быть положительным целым")
+    if r % 2:
+        return _odd_gap(r)
+    target = r + 1
+    base = 1
+    for p in _primes_after(1):
+        if p > r:
+            break
+        if target % p:
+            base *= p
+    j = w = 0
+    modulus = base
+    primes = _primes_after(4 * target)
+    for u in range(-r, r + 1):
+        if gcd(base, u) > 1:
+            continue
+        for a, b in ((0, -u), (2 * u, -3 * u)):
+            p = next(primes)
+            inv = pow(modulus, -1, p)
+            j += modulus * ((a - j) * inv % p)
+            w += modulus * ((b - w) * inv % p)
+            modulus *= p
+    start = 12 * target * target
+    w = _avoid_squares(r, start + (w - start) % modulus, modulus, primes)
+    # У удалённых простых j уже ненулевой вычет. У остальных задаём 1.
+    rest = w + target
+    while (common := gcd(rest, modulus)) > 1:
+        rest //= common
+    if rest > 1:
+        j += modulus * ((1 - j) * pow(modulus, -1, rest) % rest)
+    size = modulus * rest
+    j = w * w + (j - w * w) % size
+    return j, w
+
+
+def exact_separation(r: int) -> dict:
+    """Сертифицирует оба оптимума по арифметике и двум явным графам без перебора."""
+    if type(r) is not int or r < 1:
+        raise ValueError("Для точного построения нужен положительный целый разрыв")
+    j, w = separation_example(r)
+    if not separation_certificate(r, j, w):
+        raise ArithmeticError("Не выполнены условия сертификата разрыва")
+    m = j * (3 * j + 2 * w)
+    d = 2 * j + w
+    shifts = _haar_shifts(m, 2 * j, j, j + 2, d + 1)
+    if r % 2:
+        root = isqrt(w + r * r + r + 1)
+        basis = 2 * j - 1, j - root + r, j + root + r, d + r + 1
+    else:
+        basis = 2 * j, j, j + 2 * (r + 1), d + r + 1
+    p, q, a, b = basis
+    if p * b - q * a != m or not _covers(d + r + 1, *basis):
+        raise ArithmeticError("Некорректный базис для верхней оценки")
+    step = next(_steps(m, *basis))
+    if haar_diameter(m, shifts) != d + 1 or diameter(2 * m, step) != d + r + 1:
+        raise ArithmeticError("Диаметры явных конструкций не совпали с границами")
+    return dict(n=2 * m, j=j, w=w, htg=d, haar=d + 1, cr=d + r + 1, gap=r, shifts=shifts, step=step)
 
 
 def construct(n: int) -> tuple[int, int] | None:
@@ -118,8 +274,9 @@ def construct(n: int) -> tuple[int, int] | None:
         j, w = pair
         diameter = 2 * j + w
         if gcd(w, j) > 1:
-            step = next(_steps(m, 2 * j, j, j + 2, diameter + 1), None)
-            return None if step is None else (diameter + 1, step)
+            extra = 1 + _two_extra(j, w)
+            step = next(_steps(m, 2 * j, j, j + 2 * extra, diameter + extra), None)
+            return None if step is None else (diameter + extra, step)
         step = 2 * pow(w, -1, j) * (3 * j + 2 * w) - 3
     # При малых N шаг может быть длиннее N/2, отражение цикла меняет его знак.
     return diameter, min(step, n - step)
@@ -609,7 +766,7 @@ def _optimal_bases(n: int, cyclic: bool):
         j, w = pair
         if not cyclic or gcd(j, w) == 1:
             return 2 * j + w, iter(((2 * j, j, j, 2 * j + w),))
-        start = 2 * j + w + 1
+        start = 2 * j + w + 1 + _two_extra(j, w)
 
     def admissible(basis):
         return not cyclic or gcd(*basis) == 1
@@ -813,6 +970,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("n", nargs="?", type=int, help="чётный порядок кольца")
+    mode.add_argument("--separation", type=int, metavar="R", help="построить заданный разрыв CR и Haar")
     mode.add_argument("--verify", type=int, metavar="N", help="сверить все чётные порядки от 6 до N")
     mode.add_argument("--reference", type=Path, help="каталог Datasets версии f788ade")
     answer = parser.add_mutually_exclusive_group()
@@ -824,7 +982,24 @@ def main():
     args = parser.parse_args()
     if args.n is None and (args.all or args.step is not None or args.mean):
         parser.error("Для --all, --step или --mean укажите порядок кольца")
-    if args.reference is not None:
+    if args.separation is not None:
+        import json
+
+        if args.separation < 1:
+            parser.error("Нужен положительный целый разрыв")
+        data = exact_separation(args.separation)
+        try:
+            result = json.dumps(data)
+        except ValueError:
+            # Не меняем глобальное ограничение Python на длину десятичной записи.
+            result = json.dumps(
+                {
+                    key: [hex(x) for x in value] if key == "shifts" else hex(value)
+                    for key, value in data.items()
+                }
+            )
+        print(result)
+    elif args.reference is not None:
         total, pairs, rows = check_reference(args.reference)
         print(f"Проверено порядков {total}, различных решений {pairs}, строк {rows}")
     elif args.verify is not None:

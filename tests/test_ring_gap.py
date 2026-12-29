@@ -91,6 +91,52 @@ def test_square_gap_bound_and_exact_family():
             assert next(ring_gap._bases(m, bound - 1), None) is None
 
 
+def test_two_extra_and_separation():
+    """Проверяет все базисы ниже объявленных минимумов на умеренных примерах."""
+    for w in range(5, 54, 4):
+        j = 2 * w * w
+        d = 2 * j + w
+        n = 2 * j * (3 * j + 2 * w)
+        shapes = list(ring_gap._bases(n // 2, d + 1))
+        assert len(shapes) == 4 and all(gcd(*z) > 1 for z in shapes)
+        assert ring_gap.htg_minima(n)[0] == d
+        assert ring_gap.haar_minima(n)[0] == d + 2
+        best, step = ring_gap.construct(n)
+        assert best == d + 2 == ring_gap.lower_bound(n) == ring_gap.diameter(n, step)
+    j, w = 125202, 342
+    n = 2 * j * (3 * j + 2 * w)
+    assert ring_gap.separation_certificate(4, j, w)
+    assert ring_gap.htg_minima(n)[0] == 250746
+    assert ring_gap.haar_minima(n)[0] == 250747
+    assert ring_gap.minimum(n)[0] == 250751
+    assert ring_gap.diameter(n, 14539093023) == 250751
+
+
+def test_separation_generator_without_search(monkeypatch):
+    """Крупные примеры проверяются целочисленной арифметикой без перебора решёток."""
+    from math import isqrt
+
+    def forbidden(*args):
+        raise AssertionError(args)
+
+    monkeypatch.setattr(ring_gap, "_bases", forbidden)
+    for r in (1, 2, 3):
+        j, w = ring_gap.separation_example(r)
+        assert ring_gap.separation_certificate(r, j, w)
+        assert not ring_gap.separation_certificate(r, j + 1, w)
+        assert not ring_gap.separation_certificate(r, j, w + 2)
+        assert ring_gap.htg_lower_bound(2 * j * (3 * j + 2 * w)) == 2 * j + w
+        for x in range(1, 2 * r + 1):
+            for v in range(2 * r - x + 1):
+                z = x * (3 * x + 4 * w) + v * v
+                assert isqrt(z) ** 2 < z
+        for u in range(-r, r + 1):
+            assert gcd(j, w + u) > 1
+            assert gcd(j - 2 * u, w + 3 * u) > 1
+    with pytest.raises(ValueError):
+        ring_gap.separation_example(0)
+
+
 def test_lattice_covering():
     """Перебирает все подрешётки проверяемых индексов в нормальной форме Эрмита."""
     for r in range(2, 9):
@@ -558,3 +604,47 @@ def test_htg_isomorphism_independent():
                     assert key == params
                     assert all(not nx.vf2pp_is_isomorphic(graph, g) for g in by_key.values())
                     by_key[key] = graph
+
+
+def test_prescribed_even_gap(monkeypatch):
+    """Проверяем составные P в том числе с 3|P и случай больших параметров."""
+
+    def forbidden(*args):
+        raise AssertionError("Явный сертификат не должен перебирать все базисы")
+
+    monkeypatch.setattr(ring_gap, "_bases", forbidden)
+    for r in (2, 4, 6, 8, 14, 20, 24, 26, 34, 44, 48, 80, 100):
+        data = ring_gap.exact_separation(r)
+        j, w, n = data["j"], data["w"], data["n"]
+        assert n == 2 * j * (3 * j + 2 * w)
+        assert ring_gap.separation_certificate(r, j, w)
+        assert gcd(j, w + r + 1) == 1
+        assert data["haar"] == data["htg"] + 1 == 2 * j + w + 1
+        assert data["cr"] - data["haar"] == r
+        assert ring_gap.diameter(n, data["step"]) == data["cr"]
+        assert ring_gap.haar_diameter(n // 2, data["shifts"]) == data["haar"]
+    for r in (0, -2, 1.5):
+        with pytest.raises(ValueError):
+            ring_gap.exact_separation(r)
+
+
+def test_avoid_squares():
+    # 4·1·3+3·1²+1² = 16. Нужна ветка выбора невычетов.
+    assert not ring_gap._no_square(3, 3)
+    w = ring_gap._avoid_squares(3, 3, 6, ring_gap._primes_after(16))
+    assert w > 3 and w % 6 == 3 and ring_gap._no_square(3, w)
+
+
+def test_prescribed_odd_gap():
+    from math import isqrt
+
+    for r in (1, 3, 5, 7, 9, 11, 15, 17, 21, 31):
+        data = ring_gap.exact_separation(r)
+        j, w, n = data["j"], data["w"], data["n"]
+        z = w + r * r + r + 1
+        assert isqrt(z) ** 2 == z
+        assert gcd(2 * j - 1, 2 * isqrt(z) + 2 * r + 1) == 1
+        assert data["cr"] - data["haar"] == r
+        assert data["haar"] == 2 * j + w + 1
+        assert ring_gap.separation_certificate(r, j, w)
+        assert ring_gap.diameter(n, data["step"]) == data["cr"]

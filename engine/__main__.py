@@ -90,6 +90,20 @@ def parse():
     )
     commands.add_parser("backup", help="Сохранить копию реестра").add_argument("dest", type=Path)
     commands.add_parser("rules", help="Реестр правил")
+    c = commands.add_parser("rings", help="Точные минимумы по трём семействам кубических графов")
+    c.add_argument("n", type=int, help="Чётный порядок от шести")
+    c.add_argument("--chords", choices=("cr", "haar", "htg"), help="Вывести также хорды одного колеса")
+    c = commands.add_parser("htg", help="Диаметр сотового тора и кратчайший маршрут")
+    c.add_argument("columns", type=int, help="Число столбцов")
+    c.add_argument("rows", type=int, help="Чётное число строк")
+    c.add_argument("jump", type=int, help="Сдвиг при переходе из последнего столбца в первый")
+    c.add_argument(
+        "--route",
+        nargs=4,
+        type=int,
+        metavar=("I", "J", "U", "V"),
+        help="Кратчайший путь из (I,J) в (U,V), нумерация с нуля",
+    )
     c = commands.add_parser("sat", help="Поиск контрпримера для порога")
     for key, default in dict(n=None, k=None, w=1, l=0, cap=2, target=2, ms=1000, conflicts=20000).items():
         c.add_argument("--" + key, type=int, required=default is None, default=default)
@@ -167,6 +181,31 @@ def main():
     cmd = a.command
     if cmd in ("run", "resume"):
         return run(a)
+    if cmd in ("rings", "htg"):
+        from research import ring_gap
+
+        if cmd == "htg":
+            params = a.columns, a.rows, a.jump
+            result = dict(htg=params, diameter=ring_gap.htg_diameter(*params))
+            if a.route:
+                distance, blocks = ring_gap.htg_route(*params, tuple(a.route[:2]), tuple(a.route[2:]))
+                result.update(distance=distance, blocks=blocks)
+            return output(result)
+        cr, steps = ring_gap.all_minima(a.n)
+        haar, shifts = ring_gap.haar_minima(a.n)
+        htg, parameters = ring_gap.htg_minima(a.n)
+        result = dict(
+            n=a.n,
+            cr=dict(diameter=cr, steps=steps),
+            haar=dict(diameter=haar, affine_classes=shifts),
+            htg=dict(diameter=htg, parameters=parameters),
+        )
+        if a.chords == "cr":
+            result["chords"] = codec.pairs((i, (i + steps[0]) % a.n) for i in range(0, a.n, 2))
+        elif a.chords:
+            witness = ring_gap.optimal_wheel(a.n, cyclic=a.chords == "haar")
+            result["chords"] = witness[2] if witness else None
+        return output(result)
     if cmd == "rules":
         from .rules import RULES
 

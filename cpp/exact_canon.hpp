@@ -117,67 +117,86 @@ inline int compare_row(const std::vector<int>& a, const std::vector<int>& b) {
     return *i < *j ? -1 : 1;
 }
 
+/// Лента циклических смещений. Разделитель равен n и больше любого смещения.
+using Offsets = std::vector<std::uint16_t>;
+
+/**
+ * @brief Находит начало минимального циклического сдвига и его кратность.
+ *
+ * При первом несовпадении после k равных символов проигрывают также k следующих
+ * начал со сдвинутым на столько же конкурентом. Если два оставшихся сдвига
+ * равны, расстояние между их началами даёт наименьший период.
+ * @param[in] word Непустая лента.
+ * @return Позиция минимума и число равных ему сдвигов.
+ */
+inline std::pair<int, int> least_rotation(const Offsets& word) {
+    const int size = int(word.size());
+    int i = 0, j = 1, k = 0;
+    while (j < size && i < size && k < size) {
+        auto a = word[(i + k) % size], b = word[(j + k) % size];
+        if (a == b) {
+            ++k;
+            continue;
+        }
+        int& loser = a > b ? i : j;
+        loser += k + 1;
+        if (i == j)
+            ++loser;
+        k = 0;
+    }
+    return {std::min(i, j), k == size ? size / std::abs(i - j) : 1};
+}
+
 /**
  * @brief Ищет минимальный список хорд при поворотах и отражениях одного колеса.
  *
- * Каждое начало отсчёта и направление задают порядок соседей. Строки сравниваются
- * по возрастанию номеров вершин до первой строки, которая хуже текущего минимума.
- *
+ * После нормализации время и память линейны по сумме порядка и числа хорд.
+ * Лента состоит из строк направленных смещений соседей по циклу. Для первой
+ * различной строки соседи с меньшими номерами уже определены предыдущими
+ * строками. Смещения к ним больше всех смещений к ещё не пройденным вершинам.
+ * Поэтому порядок лент совпадает с порядком списков рёбер. См. docs/dihedral.md.
  * @param[in] n Число вершин цикла.
  * @param[in] edges Нормализованные хорды цикла.
  * @return Минимальный набор хорд и число преобразований, дающих этот минимум.
  */
 inline Canon dihedral(int n, const Edges& edges) {
-    std::vector<std::vector<int>> adj(n), best(n);
+    if (edges.empty())
+        return {{}, U(2 * n)};
+    std::vector<int> pos(n, 1);
     for (auto [u, v] : edges) {
-        adj[u].push_back(v);
-        adj[v].push_back(u);
+        ++pos[u];
+        ++pos[v];
     }
-    // Для данного u сначала встречаются все пары с меньшим концом < u.
-    // Поэтому после прохода по отсортированным рёбрам строки упорядочены.
-    best = adj;
-    U ties = 0;
-    std::vector<int> row;
-    for (int start = 0; start < n; ++start) {
-        for (int step : {1, -1}) {
-            int order = 0;
-            for (int i = 0; i < n; ++i) {
-                const auto& src = adj[(start + i * step + n) % n];
-                row.clear();
-                // Split at the new origin to emit the relabeled row in sorted order.
-                int cut = int((step > 0 ? std::lower_bound(src.begin(), src.end(), start)
-                                        : std::upper_bound(src.begin(), src.end(), start)) -
-                              src.begin());
-                if (step > 0) {
-                    for (int j = cut; j < int(src.size()); ++j)
-                        row.push_back(src[j] - start);
-                    for (int j = 0; j < cut; ++j)
-                        row.push_back(src[j] + n - start);
-                } else {
-                    for (int j = cut; j > 0; --j)
-                        row.push_back(start - src[j - 1]);
-                    for (int j = int(src.size()); j > cut; --j)
-                        row.push_back(start + n - src[j - 1]);
-                }
-                if (!order)
-                    order = compare_row(row, best[i]);
-                if (order > 0)
-                    break;
-                if (order < 0)
-                    best[i] = row;
-            }
-            if (order < 0)
-                ties = 1;
-            if (order == 0)
-                ++ties;
-        }
+    int size = 0;
+    for (auto& count : pos) {
+        int next = size + count;
+        count = size;
+        size = next;
     }
-    Canon out{{}, ties};
+    // Два прохода по отсортированным рёбрам дают возрастание смещений в строках.
+    Offsets forward(size, std::uint16_t(n));
+    for (auto [u, v] : edges)
+        forward[pos[u]++] = std::uint16_t(v - u);
+    for (auto [u, v] : edges)
+        forward[pos[v]++] = std::uint16_t(n + u - v);
+    Offsets backward;
+    backward.reserve(size);
+    for (auto it = forward.rbegin(); it != forward.rend(); ++it)
+        backward.push_back(std::uint16_t(*it == n ? n : n - *it));
+    auto [a, ca] = least_rotation(forward);
+    auto [b, cb] = least_rotation(backward);
+    std::rotate(forward.begin(), forward.begin() + a, forward.end());
+    std::rotate(backward.begin(), backward.begin() + b, backward.end());
+    const int cmp = forward < backward ? -1 : backward < forward ? 1 : 0;
+    Canon out{{}, U(cmp < 0 ? ca : cmp > 0 ? cb : ca + cb)};
     out.edges.reserve(edges.size());
-    for (int i = 0; i < n; ++i)
-        for (int j : best[i])
-            if (j > i)
-                out.edges.emplace_back(i, j);
+    int i = 0;
+    for (int delta : cmp <= 0 ? forward : backward) {
+        if (delta == n)
+            ++i;
+        else if (i + delta < n)
+            out.edges.emplace_back(i, i + delta);
+    }
     return out;
 }
 

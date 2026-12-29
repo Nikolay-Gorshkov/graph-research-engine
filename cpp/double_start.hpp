@@ -896,7 +896,8 @@ inline Edges extended_rows(int n, int k, bool rescue = false) {
  *
  * @param[out] flip Необязательная инволюция по номерам цикла. На прямых
  * A в координатах v=xu+y берём (y+1,x−1), на B в координатах u=xv+y
- * берём (y,x). Для точек C используем (λv,λ⁻¹u), где λ⁻¹ вне образа z(z+1).
+ * берём (y,x). На C действует (tu+v,(1−t²)u−tv). Его квадрат тождествен.
+ * Число пар на максимальном расстоянии выведено в research/check_vertical.py.
  * При неудаче возвращает пустой вектор.
  */
 inline Edges three_groups(int n, int k, std::vector<int>* flip = nullptr) {
@@ -959,21 +960,24 @@ inline Edges three_groups(int n, int k, std::vector<int>* flip = nullptr) {
                 const int intercept = x ? product[inverse[x]][neg[y]] : y;
                 normalized[inverse[x] * q + intercept] = b[x * q + y];
             }
-        // Значения z=0 и z=−1 дают один ноль, поэтому пропущено
-        // хотя бы одно ненулевое значение. Берём первый подходящий λ.
-        std::vector<bool> represented(q);
-        for (int z = 0; z < q; ++z)
-            represented[product[z][sum[z][1]]] = true;
-        int lambda = 1;
-        while (represented[inverse[lambda]])
-            ++lambda;
+        // При q≥4 есть ненулевой элемент с t²≠1. При q=2,3 берём
+        // t=0, что совпадает с вариантом λ=1 (нет корней z(z+1)=1).
+        int t = 0;
+        if (q >= 4) {
+            t = 1;
+            while (product[t][t] == 1)
+                ++t;
+        }
+        const int coefficient = sum[1][neg[product[t][t]]];
         flip->resize(n);
         for (int x = 0; x < q; ++x)
             for (int y = 0; y < q; ++y) {
                 const int i = x * q + y, j = y * q + x;
                 (*flip)[a[i]] = a[sum[y][1] * q + sum[x][neg[1]]];
                 (*flip)[normalized[i]] = normalized[j];
-                (*flip)[c[i]] = c[product[lambda][y] * q + product[inverse[lambda]][x]];
+                const int u = sum[product[t][x]][y];
+                const int v = sum[product[coefficient][x]][neg[product[t][y]]];
+                (*flip)[c[i]] = c[u * q + v];
             }
     }
     return chords;

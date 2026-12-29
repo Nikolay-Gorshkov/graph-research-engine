@@ -33,3 +33,23 @@ def test_route(monkeypatch, capsys, tmp_path):
     data = _run(monkeypatch, capsys, tmp_path, "htg", 1, 12, 3, "--route", 0, 0, 0, 6)
     assert data["diameter"] == 4
     assert data["distance"] == sum(len(word) * count for word, count in data["blocks"])
+
+
+def test_mean_and_classes(monkeypatch, capsys, tmp_path):
+    data = _run(monkeypatch, capsys, tmp_path, "rings", 36, "--unique", "--mean", "--chords", "cr")
+    assert len(data["htg"]["parameters"]) == 4
+    assert data["cr"]["mean_distance"] == "118/35"
+    assert data["cr"]["mean_steps"] == [7]
+    assert [0, 7] in data["chords"]
+    verify.check(36, 3, 1, 0, data["chords"], (), 6)
+
+
+def test_polyhex(monkeypatch, capsys, tmp_path):
+    data = _run(monkeypatch, capsys, tmp_path, "polyhex", 11, 4, 1, "--sphere", 2)
+    htg = _run(monkeypatch, capsys, tmp_path, "htg", 4, 22, 6, "--profile", "--sphere", 2)
+    assert data.pop("polyhex") == [11, 4, 1]
+    assert htg.pop("htg") == [4, 22, 6]
+    assert htg == data
+    assert (data["wiener"], data["mean_distance"], data["ball"], data["sphere"]) == (21384, "162/29", 10, 6)
+    with pytest.raises(ValueError, match="Радиус"):
+        _run(monkeypatch, capsys, tmp_path, "polyhex", 11, 4, 1, "--sphere", -1)

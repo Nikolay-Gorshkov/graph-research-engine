@@ -4,7 +4,9 @@ import argparse
 import csv
 import hashlib
 from collections import defaultdict
-from itertools import groupby
+from dataclasses import dataclass
+from fractions import Fraction
+from itertools import combinations, groupby, pairwise
 from math import gcd, isqrt
 from pathlib import Path
 
@@ -27,7 +29,7 @@ def _radius(n: int) -> int:
     return r + int(m > 3 * r * (r + 1) + 1)
 
 
-def lower_bound(n: int) -> int:
+def _strip_bound(n: int) -> int:
     """Учитывает полосы недостижимых порядков для обеих чётностей диаметра.
 
     @param n Чётное число вершин от шести.
@@ -43,6 +45,47 @@ def lower_bound(n: int) -> int:
     if second < m < maximum or second - r + 1 < m < second - 1:
         return 2 * r + 2
     return 2 * r + 1
+
+
+def _ceiling_root(n: int) -> int:
+    """Наименьшее неотрицательное x, для которого x² ≥ n."""
+    return isqrt(n - 1) + 1 if n > 0 else 0
+
+
+def htg_lower_bound(n: int) -> int:
+    """Учитывает расстояния от 6N до двух соседних квадратов, §5.1."""
+    r = _radius(n)
+    m = n // 2
+    small = isqrt(12 * m)
+    large = small + (small * small < 12 * m)
+    left = small + _ceiling_root((12 * m - small * small + 2) // 3)
+    best = m
+    for e in (0, 1):
+        right = 2 * large + _ceiling_root(large * large - 12 * m - 3 * e)
+        wide = _ceiling_root(40 * m - 4 * e)
+        d = min((left - e + 2) // 3, (right - 3 * e + 5) // 6, (wide - e + 4) // 5)
+        best = min(best, d + (e - d) % 2)
+    return max(2 * r + int(m > 3 * r * r), best)
+
+
+def lower_bound(n: int) -> int:
+    """Совмещает запреты для CR и оценку через соседние квадраты для всех HTG."""
+    bound = max(_strip_bound(n), htg_lower_bound(n))
+    pair = _square_family(n // 2)
+    if pair is not None and gcd(*pair) > 1:
+        j, w = pair
+        bound = max(bound, 2 * j + w + 1)
+    return bound
+
+
+def _square_family(m: int) -> tuple[int, int] | None:
+    """Распознаёт m=j(3j+2w), j≥w², w≥2 по соседнему квадрату из §5.1."""
+    g = _ceiling_root(12 * m)
+    w = isqrt((g * g - 12 * m) // 4)
+    j, rem = divmod(g - 2 * w, 6)
+    if rem or w < 2 or j < w * w or j * (3 * j + 2 * w) != m:
+        return None
+    return j, w
 
 
 def construct(n: int) -> tuple[int, int] | None:
@@ -69,7 +112,15 @@ def construct(n: int) -> tuple[int, int] | None:
     elif m == maximum - 1:
         diameter, step = 2 * r + 2, 6 * r + 3
     else:
-        return None
+        pair = _square_family(m)
+        if pair is None:
+            return None
+        j, w = pair
+        diameter = 2 * j + w
+        if gcd(w, j) > 1:
+            step = next(_steps(m, 2 * j, j, j + 2, diameter + 1), None)
+            return None if step is None else (diameter + 1, step)
+        step = 2 * pow(w, -1, j) * (3 * j + 2 * w) - 3
     # При малых N шаг может быть длиннее N/2, отражение цикла меняет его знак.
     return diameter, min(step, n - step)
 
@@ -133,9 +184,14 @@ def _covers(d: int, p: int, q: int, a: int, b: int) -> bool:
 
 def diameter(n: int, step: int) -> int:
     """Вычисляет диаметр для одного шага за O(log n) арифметических операций."""
+    return _basis_diameter(*_ring_basis(n, step))
+
+
+def _ring_basis(n: int, step: int) -> tuple[int, int, int, int]:
+    """Проверяет параметры кольца и вычисляет приведённый базис."""
     if n < 6 or n % 2 or not (3 <= step <= n // 2 and step % 2):
         raise ValueError("Нужны чётное N ≥ 6 и нечётный шаг от 3 до N/2")
-    return _basis_diameter(*_shape(n // 2, step // 2))
+    return _shape(n // 2, step // 2)
 
 
 def _htg_basis(columns: int, rows: int, jump: int) -> tuple[int, int, int, int]:
@@ -213,6 +269,11 @@ def haar_diameter(m: int, shifts: tuple[int, int, int]) -> int:
     shifts — три разности индексов между долями. Для несвязного графа
     или совпадения сдвигов по модулю m поднимается ValueError.
     """
+    return _basis_diameter(*_haar_basis(m, shifts))
+
+
+def _haar_basis(m: int, shifts: tuple[int, int, int]) -> tuple[int, int, int, int]:
+    """Проверяет тройку сдвигов и вычисляет приведённый базис."""
     if m < 3 or len(shifts) != 3 or len({s % m for s in shifts}) != 3:
         raise ValueError("Нужны три различных по модулю m сдвига")
     s = (shifts[1] - shifts[0]) % m
@@ -222,7 +283,7 @@ def haar_diameter(m: int, shifts: tuple[int, int, int]) -> int:
         raise ValueError("Граф Хаара несвязен")
     horizontal = m // g
     offset = (t * pow(s // g, -1, horizontal)) % horizontal
-    return _basis_diameter(*_reduce_basis(horizontal, 0, offset, g))
+    return _reduce_basis(horizontal, 0, offset, g)
 
 
 def _basis_diameter(p: int, q: int, a: int, b: int) -> int:
@@ -238,6 +299,153 @@ def _basis_diameter(p: int, q: int, a: int, b: int) -> int:
     if third < min(2 * c - 1, p + a):
         best = min(best, third)
     return best
+
+
+def _part_size(d: int, p: int, q: int, a: int, b: int) -> int:
+    """Число классов, покрытых плиткой T_d, по промежуткам между рядами, §6.5."""
+    if d <= 0:
+        return 0
+    if d <= p:
+        return (3 * d * d + 1) // 4
+    size = p * b - q * a
+    c = p - q
+    upper_cut = min(c, (d + 1) // 2)
+    lower_cut = max(q, p - d // 2)
+    cuts = sorted((0, p, a, upper_cut, (a + lower_cut) % p))
+    for left, right in pairwise(cuts):
+        if left == right:
+            continue
+        row, x = divmod(left - a, p)
+        low = row * q + (x if x < lower_cut else q)
+        high = 0 if left < upper_cut else left - c
+        gap = b - d + low - high
+        slope = int(x < lower_cut) - int(left >= upper_cut)
+        width = right - left
+        if slope == 0:
+            size -= max(0, gap) * width
+        else:
+            # Суммируем положительную часть последовательных целых чисел.
+            if slope < 0:
+                gap -= width - 1
+            last = max(0, gap + width - 1)
+            before = max(0, gap - 1)
+            size -= (last * (last + 1) - before * (before + 1)) // 2
+    return size
+
+
+def _quadratic_cuts(e: int, p: int, q: int, a: int, b: int, limit: int) -> list[int]:
+    """Делит диапазон 1 ≤ 2r+e < limit по сменам порядка границ столбцов, §6.5."""
+    start = 1 - e
+    stop = (limit - e + 1) // 2
+    c = p - q
+    cuts = {start, stop, (p - e) // 2 + 1}
+    # Пары (s, x) представляют границы t = s*r + x.
+    lines = [(0, x) for x in (0, p, a, c, a + q, a + q - p)]
+    lines.extend(((1, e), (-1, a + p), (-1, a)))
+    for i in (0, 1):
+        # Нули зазора с ненулевым наклоном по t и смены знака постоянного зазора.
+        lines.extend(((2, e - b + a - i * c), (-2, b - e + p - i * q)))
+        cuts.add((b - e + (1 - i) * q) // 2 + 1)
+        cuts.add((b - e - a + (i + 1) * c) // 2 + 1)
+    for (s, x), (t, y) in combinations(lines, 2):
+        if s != t:
+            cuts.add((y - x) // (s - t) + 1)
+    return sorted(r for r in cuts if start <= r <= stop)
+
+
+@dataclass(frozen=True)
+class DistanceProfile:
+    """Профиль без списка вершин. Используйте ring_profile, htg_profile или haar_profile."""
+
+    _basis: tuple[int, int, int, int]
+
+    @property
+    def order(self) -> int:
+        """Число вершин в двух долях."""
+        p, q, a, b = self._basis
+        return 2 * (p * b - q * a)
+
+    @property
+    def diameter(self) -> int:
+        """Максимальное расстояние."""
+        return _basis_diameter(*self._basis)
+
+    def sphere(self, radius: int) -> int:
+        """Число вершин на расстоянии ровно radius, включая сам центр при радиусе 0."""
+        return _part_size(radius + 1, *self._basis) - _part_size(radius - 1, *self._basis)
+
+    def ball(self, radius: int) -> int:
+        """Число вершин на расстоянии не больше radius."""
+        return _part_size(radius + 1, *self._basis) + _part_size(radius, *self._basis)
+
+    def distance_runs(self) -> tuple[tuple[int, int, int, int], ...]:
+        """Сжатые слои (k, n, s, h) означают sphere(k + 2i) = s + hi при 0 ≤ i < n."""
+        runs = []
+        for e in (0, 1):
+            cuts = _quadratic_cuts(e, *self._basis, self.diameter + 2)
+            previous = 0
+            for left, right in pairwise(cuts):
+                start = 2 * left + e
+                x = _part_size(start, *self._basis)
+                # Первая разность на границе может пересекать две разные формулы.
+                runs.append((start - 1, 1, x - previous, 0))
+                previous = x
+                count = right - left - 1
+                if count:
+                    first = _part_size(start + 2, *self._basis) - x
+                    step = 0
+                    if count > 1:
+                        step = _part_size(start + 4, *self._basis) - x - 2 * first
+                    runs.append((start + 1, count, first, step))
+                    previous = x + first * count + step * count * (count - 1) // 2
+        return tuple(runs)
+
+    def transmission(self) -> int:
+        """Точная сумма расстояний от любой вершины без цикла по всем радиусам."""
+        total = 0
+        for radius, count, first, step in self.distance_runs():
+            indices = count * (count - 1) // 2
+            squares = count * (count - 1) * (2 * count - 1) // 6
+            total += radius * first * count + (radius * step + 2 * first) * indices + 2 * step * squares
+        return total
+
+    def wiener(self) -> int:
+        """Сумма расстояний по неупорядоченным парам различных вершин."""
+        return (self.order // 2) * self.transmission()
+
+    def mean_distance(self) -> Fraction:
+        """Среднее расстояние между разными вершинами как несократимая дробь."""
+        return Fraction(self.transmission(), self.order - 1)
+
+
+def ring_profile(n: int, step: int) -> DistanceProfile:
+    """Подготавливает точные запросы расстояний для стандартного кольца."""
+    return DistanceProfile(_ring_basis(n, step))
+
+
+def htg_profile(columns: int, rows: int, jump: int) -> DistanceProfile:
+    """Подготавливает точные запросы расстояний для сотового тора."""
+    return DistanceProfile(_reduce_basis(*_htg_basis(columns, rows, jump)))
+
+
+def polyhex_profile(p: int, q: int, t: int) -> DistanceProfile:
+    """Профиль простого H(p,q,t) в нумерации Zhang, Xu, Yang (2006), включая p > 2q."""
+    if p < 2 or q < 1 or not 0 <= t < p:
+        raise ValueError("Для H(p,q,t) нужны p ≥ 2, q ≥ 1 и 0 ≤ t < p")
+    return htg_profile(q, 2 * p, q + 2 * t)
+
+
+def haar_profile(m: int, shifts: tuple[int, int, int]) -> DistanceProfile:
+    """Подготавливает точные запросы расстояний для кубического графа Хаара."""
+    return DistanceProfile(_haar_basis(m, shifts))
+
+
+def minimum_with_mean(n: int) -> tuple[int, Fraction, list[int]]:
+    """Среди оптимальных по диаметру CR находит все шаги с наименьшим средним."""
+    d, steps = all_minima(n)
+    sums = [(ring_profile(n, step).transmission(), step) for step in steps]
+    best = min(sums)[0]
+    return d, Fraction(best, n - 1), [step for total, step in sums if total == best]
 
 
 def _tori(m: int, p: int, q: int, a: int, b: int):
@@ -272,6 +480,45 @@ def _haar_shifts(m: int, p: int, q: int, a: int, b: int) -> tuple[int, int, int]
     return 0, min(s, t), max(s, t)
 
 
+def _narrow_bases(m: int, d: int, p: int, t: int, left: int, right: int):
+    """Фиксирует p и просеивает пары по произведению (p−2q)(2a−p), §4."""
+    first = left + (4 * m - p * p - left) % (2 * p)
+    for product in range(first, right + 1, 2 * p):
+        k = (4 * p * d - 4 * m - p * p + product) // (2 * p)
+        if k < 0:
+            continue
+        if not product and p % 2 == 0 and m % (p // 2) == 0:
+            # При δ=0 интервал |s|≤2k и чётность a определяют все варианты.
+            q = p // 2
+            w = m // q
+            start = max(0, q - k)
+            for a in range(start + (w - start) % 2, min(q + k + 1, p), 2):
+                b = (w + a) // 2
+                if _covers(d, p, q, a, b):
+                    yield p, q, a, b
+
+        u = k * k + product
+        v = (t + k) ** 2 - product
+        if min(u, v) < 0:
+            continue
+        x, y = isqrt(u), isqrt(v)
+        # (δ−k)² ≤ u ≤ (δ+k)² и (δ−t−k)² ≤ v.
+        start = max(1, k - x, x + (x * x < u) - k, t + k - y)
+        stop = min(p, k + x, t + k + y)
+        for delta in range(start + (p - start) % 2, stop + 1, 2):
+            if product % delta:
+                continue
+            s = product // delta
+            if (s + p) % 2:
+                continue
+            a = (s + p) // 2
+            if 0 <= a < p:
+                q = (p - delta) // 2
+                b, rem = divmod(m + q * a, p)
+                if not rem and _covers(d, p, q, a, b):
+                    yield p, q, a, b
+
+
 def _bases(m: int, d: int):
     """Перебирает покрывающие решётки, пока без выбора выделенного цикла."""
     r, half = d // 2, (d + 1) // 2
@@ -281,6 +528,13 @@ def _bases(m: int, d: int):
         gap = p - half
         slack = p * r + half * half - m
         low = max(0, gap - slack // gap) if gap > 0 else 0
+        if low > 0 and slack < low * gap:
+            t = 2 * half - p
+            left = -((slack // gap) ** 2)
+            right = (t + slack // low) ** 2
+            if right - left <= 6 * p:
+                yield from _narrow_bases(m, d, p, t, left, right)
+                continue
         for q in range(p // 2, low - 1, -1):
             # Ограничиваем сдвиг a, затем решаем 2m = p(2b − a) + (p − 2q)a.
             center = min(p - q, half)
@@ -320,6 +574,7 @@ def _feasible(m: int, d: int):
 def _optimum(m: int, start: int, admissible) -> tuple[int, tuple[int, int, int, int]]:
     """Удваивает отступ и минимизирует по первому успешному набору решёток."""
     lo, hi = start - 1, start
+    step = max(1, (start - isqrt(4 * m // 3)) // 16)
     while True:
         best, winner = hi + 1, None
         for basis in _bases(m, hi):
@@ -335,7 +590,7 @@ def _optimum(m: int, start: int, admissible) -> tuple[int, tuple[int, int, int, 
             return best, winner
         if hi == m:
             raise AssertionError("Не найдено даже кольцо диаметра ≤ N/2")
-        lo, hi = hi, min(m, start + 2 * (hi - start) + 1)
+        lo, hi = hi, min(m, start + 2 * (hi - start) + step)
 
 
 def _search(n: int) -> tuple[int, int]:
@@ -347,20 +602,39 @@ def _search(n: int) -> tuple[int, int]:
 
 def _optimal_bases(n: int, cyclic: bool):
     """Возвращает точный диаметр и поток базисов для HTG или циклической группы."""
-    r = _radius(n)
+    start = htg_lower_bound(n)
     m = n // 2
+    pair = _square_family(m)
+    if pair is not None:
+        j, w = pair
+        if not cyclic or gcd(j, w) == 1:
+            return 2 * j + w, iter(((2 * j, j, j, 2 * j + w),))
+        start = 2 * j + w + 1
 
     def admissible(basis):
         return not cyclic or gcd(*basis) == 1
 
-    d, _ = _optimum(m, 2 * r + int(m > 3 * r * r), admissible)
+    d, _ = _optimum(m, start, admissible)
     return d, (z for z in _bases(m, d) if z[0] >= 2 and admissible(z))
 
 
-def htg_minima(n: int) -> tuple[int, list[tuple[int, int, int]]]:
-    """Возвращает минимум и все параметры HTG(M, rows, jump) при M*rows = n."""
+def htg_isomorphism_key(columns: int, rows: int, jump: int) -> tuple[int, int, int]:
+    """Минимальная тройка параметров изоморфного HTG за O(log N) операций, §6.6."""
+    basis = _reduce_basis(*_htg_basis(columns, rows, jump))
+    n = columns * rows
+    if basis[:2] == (2, 0):
+        # У обобщённой призмы различные решётки могут давать один и тот же граф.
+        return 1, n, n // 2 - 1
+    return min(_tori(n // 2, *basis))
+
+
+def htg_minima(n: int, *, up_to_isomorphism: bool = False) -> tuple[int, list[tuple[int, int, int]]]:
+    """Минимум и все параметры HTG на n вершинах либо по одному на класс изоморфизма."""
     d, bases = _optimal_bases(n, cyclic=False)
-    values = sorted(params for z in bases for params in _tori(n // 2, *z))
+    if up_to_isomorphism:
+        values = sorted(htg_isomorphism_key(*next(_tori(n // 2, *z))) for z in bases)
+    else:
+        values = sorted(params for z in bases for params in _tori(n // 2, *z))
     return d, [params for params, _ in groupby(values)]
 
 
@@ -453,7 +727,10 @@ def optimal_wheel(
 
 def all_minima(n: int) -> tuple[int, list[int]]:
     """Возвращает точный минимум и все достигающие его шаги, как chordal.minimum."""
-    d, _ = minimum(n)
+    d, c = minimum(n)
+    pair = _square_family(n // 2)
+    if pair is not None and gcd(*pair) == 1:
+        return d, [c]
     return d, [step for step, _ in groupby(sorted(_feasible(n // 2, d)))]
 
 
@@ -487,7 +764,8 @@ def verify(limit: int) -> tuple[int, int, int]:
             raise AssertionError((n, bound, diameter))
         total += 1
         r = _radius(n)
-        if bound == 2 * r + 2 or (bound == 2 * r + 1 and n // 2 < 3 * r * r - r):
+        strip = _strip_bound(n)
+        if strip == 2 * r + 2 or (strip == 2 * r + 1 and n // 2 < 3 * r * r - r):
             excluded += 1
         result = construct(n)
         if result is None:
@@ -540,9 +818,12 @@ def main():
     answer = parser.add_mutually_exclusive_group()
     answer.add_argument("--all", action="store_true", help="показать все оптимальные шаги")
     answer.add_argument("--step", type=int, help="вычислить диаметр для заданного шага")
+    answer.add_argument(
+        "--mean", action="store_true", help="среди оптимальных шагов минимизировать среднее расстояние"
+    )
     args = parser.parse_args()
-    if args.n is None and (args.all or args.step is not None):
-        parser.error("Для --all или --step укажите порядок кольца")
+    if args.n is None and (args.all or args.step is not None or args.mean):
+        parser.error("Для --all, --step или --mean укажите порядок кольца")
     if args.reference is not None:
         total, pairs, rows = check_reference(args.reference)
         print(f"Проверено порядков {total}, различных решений {pairs}, строк {rows}")
@@ -554,7 +835,10 @@ def main():
     else:
         if args.n < 6 or args.n % 2:
             parser.error("Нужно чётное N не меньше 6")
-        if args.step is not None:
+        if args.mean:
+            value, mean, steps = minimum_with_mean(args.n)
+            print(f"N={args.n}  D_CR={value}  c={','.join(map(str, steps))}  среднее={mean}")
+        elif args.step is not None:
             try:
                 value = diameter(args.n, args.step)
             except ValueError as exc:

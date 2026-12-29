@@ -93,10 +93,24 @@ def parse():
     c = commands.add_parser("rings", help="Точные минимумы по трём семействам кубических графов")
     c.add_argument("n", type=int, help="Чётный порядок от шести")
     c.add_argument("--chords", choices=("cr", "haar", "htg"), help="Вывести также хорды одного колеса")
+    c.add_argument(
+        "--mean", action="store_true", help="Среди лучших CR минимизировать также среднее расстояние"
+    )
+    c.add_argument(
+        "--unique", action="store_true", help="По одному набору параметров HTG на класс изоморфизма"
+    )
+    c = commands.add_parser("polyhex", help="Профиль расстояний H(p,q,t) в нумерации Zhang, Xu, Yang")
+    for key in ("p", "q", "t"):
+        c.add_argument(key, type=int)
+    c.add_argument("--sphere", type=int, help="Дополнительно вывести размер сферы и шара заданного радиуса")
     c = commands.add_parser("htg", help="Диаметр сотового тора и кратчайший маршрут")
     c.add_argument("columns", type=int, help="Число столбцов")
     c.add_argument("rows", type=int, help="Чётное число строк")
     c.add_argument("jump", type=int, help="Сдвиг при переходе из последнего столбца в первый")
+    c.add_argument(
+        "--profile", action="store_true", help="Суммы, среднее и сжатое распределение расстояний"
+    )
+    c.add_argument("--sphere", type=int, help="Размер сферы и шара заданного радиуса")
     c.add_argument(
         "--route",
         nargs=4,
@@ -189,25 +203,45 @@ def main():
     cmd = a.command
     if cmd in ("run", "resume"):
         return run(a)
-    if cmd in ("rings", "htg"):
+    if cmd in ("rings", "htg", "polyhex"):
         from research import ring_gap
 
-        if cmd == "htg":
-            params = a.columns, a.rows, a.jump
-            result = dict(htg=params, diameter=ring_gap.htg_diameter(*params))
-            if a.route:
+        if cmd in ("htg", "polyhex"):
+            if cmd == "polyhex":
+                params = a.p, a.q, a.t
+                profile = ring_gap.polyhex_profile(*params)
+            else:
+                params = a.columns, a.rows, a.jump
+                profile = ring_gap.htg_profile(*params)
+            result = {cmd: params, "diameter": profile.diameter}
+            if cmd == "polyhex" or a.profile:
+                result.update(
+                    order=profile.order,
+                    transmission=profile.transmission(),
+                    wiener=profile.wiener(),
+                    mean_distance=str(profile.mean_distance()),
+                    distance_runs=profile.distance_runs(),
+                )
+            if a.sphere is not None:
+                if a.sphere < 0:
+                    raise ValueError("Радиус не может быть отрицательным")
+                result.update(radius=a.sphere, sphere=profile.sphere(a.sphere), ball=profile.ball(a.sphere))
+            if cmd == "htg" and a.route:
                 distance, blocks = ring_gap.htg_route(*params, tuple(a.route[:2]), tuple(a.route[2:]))
                 result.update(distance=distance, blocks=blocks)
             return output(result)
         cr, steps = ring_gap.all_minima(a.n)
         haar, shifts = ring_gap.haar_minima(a.n)
-        htg, parameters = ring_gap.htg_minima(a.n)
+        htg, parameters = ring_gap.htg_minima(a.n, up_to_isomorphism=a.unique)
         result = dict(
             n=a.n,
             cr=dict(diameter=cr, steps=steps),
             haar=dict(diameter=haar, affine_classes=shifts),
             htg=dict(diameter=htg, parameters=parameters),
         )
+        if a.mean:
+            _, mean, steps = ring_gap.minimum_with_mean(a.n)
+            result["cr"].update(mean_distance=str(mean), mean_steps=steps)
         if a.chords == "cr":
             result["chords"] = codec.pairs((i, (i + steps[0]) % a.n) for i in range(0, a.n, 2))
         elif a.chords:

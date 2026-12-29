@@ -1,5 +1,6 @@
 """Проверка оценок для хордальных колец и решёточных факторов."""
 
+from fractions import Fraction
 from math import gcd
 
 import pytest
@@ -9,7 +10,7 @@ from research import chordal, ring_gap
 
 def test_all_ordinary_rings():
     """Исходный алгоритм перебирает каждый допустимый шаг вплоть до N = 1000."""
-    assert ring_gap.verify(1000) == (498, 177, 94)
+    assert ring_gap.verify(1000) == (498, 177, 106)
     assert ring_gap.construct(36) == (6, 15)
     assert ring_gap.lower_bound(70) == 8
     assert ring_gap.construct(70) is None
@@ -55,9 +56,39 @@ def test_constructions_without_enumeration(monkeypatch):
 @pytest.mark.parametrize("n", [-4, 0, 4, 7, 37])
 def test_bad_order(n):
     """Отклоняет параметры вне области определения."""
-    for method in (ring_gap.lower_bound, ring_gap.construct, ring_gap.minimum):
+    for method in (ring_gap.lower_bound, ring_gap.htg_lower_bound, ring_gap.construct, ring_gap.minimum):
         with pytest.raises(ValueError):
             method(n)
+
+
+def test_square_gap_bound_and_exact_family():
+    """Проверяет добавку порядка N^(1/4) и формулу шага вне прежних полос."""
+    for w in (*range(2, 75), 101, 10**50):
+        for j in (w * w, w * w + 1, w * w + 2, 3 * w * w + 1):
+            n = 2 * j * (3 * j + 2 * w)
+            d = 2 * j + w
+            assert ring_gap.htg_lower_bound(n) == d
+            assert ring_gap._basis_diameter(2 * j, j, j, d) == d
+            if w <= 101:
+                assert list(ring_gap._bases(n // 2, d)) == [(2 * j, j, j, d)]
+            assert len(ring_gap.htg_minima(n, up_to_isomorphism=True)[1]) == 1
+            if gcd(j, w) == 1:
+                diameter, step = ring_gap.construct(n)
+                assert diameter == d == ring_gap.lower_bound(n) == ring_gap.diameter(n, step)
+                assert ring_gap.all_minima(n) == (d, [step])
+                assert ring_gap.haar_minima(n)[0] == d
+            elif j == w * w:
+                diameter, step = ring_gap.construct(n)
+                assert diameter == d + 1 == ring_gap.lower_bound(n) == ring_gap.diameter(n, step)
+                if w <= 101:
+                    assert ring_gap.haar_minima(n)[0] == d + 1
+    assert ring_gap.construct(628606432) == (20505, 6223219)
+    assert ring_gap._strip_bound(628606432) == 20472
+    assert ring_gap.htg_lower_bound(10**12) == 816684
+    for m in range(3, 5001):
+        bound = ring_gap.htg_lower_bound(2 * m)
+        if bound > 2:
+            assert next(ring_gap._bases(m, bound - 1), None) is None
 
 
 def test_lattice_covering():
@@ -151,7 +182,7 @@ def test_integer_bases_for_both_parities():
                 assert not ring_gap._covers(actual - 1, *basis)
 
 
-def _eccentricity(adj):
+def _eccentricity(adj, profile=None):
     """Независимый обход при явном задании всех рёбер графа."""
     queue = [0]
     dist = [-1] * len(adj)
@@ -163,28 +194,37 @@ def _eccentricity(adj):
                 dist[v] = dist[u] + 1
                 queue.append(v)
     assert len(queue) == len(adj)
+    if profile is not None:
+        _check_profile(dist, profile)
     return max(dist)
 
 
-def test_htg_grid_edges():
+def _htg_adjacency(columns, rows, jump):
     """Строит HTG напрямую из вертикальных, плоских и замыкающих рёбер §2 Alspach."""
+    adj = [[] for _ in range(columns * rows)]
+    for i in range(columns):
+        for j in range(rows):
+            u = i * rows + j
+            v = i * rows + (j + 1) % rows
+            adj[u].append(v)
+            adj[v].append(u)
+            if (i + j) % 2:
+                other = (i + 1) * rows + j if i + 1 < columns else (j + jump) % rows
+                adj[u].append(other)
+                adj[other].append(u)
+    return adj
+
+
+def test_htg_grid_edges():
+    """Проверяет диаметр и слои прямым обходом решётки."""
     for columns in range(1, 13):
         for rows in range(4, 42, 2):
             for jump in range(columns % 2, rows, 2):
                 if columns == 1 and jump in (1, rows - 1):
                     continue
-                adj = [[] for _ in range(columns * rows)]
-                for i in range(columns):
-                    for j in range(rows):
-                        u = i * rows + j
-                        v = i * rows + (j + 1) % rows
-                        adj[u].append(v)
-                        adj[v].append(u)
-                        if (i + j) % 2:
-                            other = (i + 1) * rows + j if i + 1 < columns else (j + jump) % rows
-                            adj[u].append(other)
-                            adj[other].append(u)
-                assert ring_gap.htg_diameter(columns, rows, jump) == _eccentricity(adj)
+                adj = _htg_adjacency(columns, rows, jump)
+                profile = ring_gap.htg_profile(columns, rows, jump) if columns <= 7 and rows <= 24 else None
+                assert ring_gap.htg_diameter(columns, rows, jump) == _eccentricity(adj, profile)
 
 
 def test_htg_families_and_counterexamples():
@@ -212,7 +252,8 @@ def test_cyclic_haar_graphs():
                         j = m + (i + shift) % m
                         adj[i].append(j)
                         adj[j].append(i)
-                d = _eccentricity(adj)
+                profile = ring_gap.haar_profile(m, (0, s, t)) if m <= 18 else None
+                d = _eccentricity(adj, profile)
                 assert ring_gap.haar_diameter(m, (0, s, t)) == d
                 assert ring_gap.haar_diameter(m, (t + 1, 1, s + 1)) == d
 
@@ -311,6 +352,7 @@ def test_all_htg_and_haar_minima():
                 params = columns, rows, jump
                 tori[params] = ring_gap.htg_diameter(*params)
         best = min(tori.values())
+        assert ring_gap.htg_lower_bound(size) <= best
         assert ring_gap.htg_minima(size) == (best, sorted(p for p, d in tori.items() if d == best))
         graphs = {}
         for s in range(1, m - 1):
@@ -360,3 +402,159 @@ def test_separation_of_families():
     assert ring_gap.htg_minima(15840)[0] == 105
     assert ring_gap.haar_minima(15840)[0] == 106
     assert ring_gap.minimum(15840)[0] == 107
+
+
+def _check_profile(dist, profile):
+    """Сверяет каждый слой, сумму и индекс Винера по независимому вектору расстояний."""
+    assert profile.order == len(dist)
+    assert profile.diameter == max(dist)
+    assert profile.transmission() == sum(dist)
+    assert profile.wiener() == len(dist) * sum(dist) // 2
+    assert profile.mean_distance() == Fraction(sum(dist), len(dist) - 1)
+    histogram = {}
+    for radius, count, first, step in profile.distance_runs():
+        for i in range(count):
+            assert radius + 2 * i not in histogram
+            histogram[radius + 2 * i] = first + i * step
+    assert sorted(histogram) == list(range(max(dist) + 1))
+    seen = 0
+    for radius in range(-1, max(dist) + 3):
+        layer = dist.count(radius)
+        seen += layer
+        assert histogram.get(radius, 0) == profile.sphere(radius) == layer
+        assert profile.ball(radius) == seen
+
+
+def test_ring_profiles_and_mean():
+    """Проверяет также шаги с тем же диаметром и разным средним."""
+    for n in range(6, 152, 2):
+        pairs = {}
+        for step in range(3, n // 2 + 1, 2):
+            dist = chordal.distances(n, step, 0)
+            _check_profile(dist, ring_gap.ring_profile(n, step))
+            pairs[step] = max(dist), sum(dist)
+        d, total = min(pairs.values())
+        steps = [s for s, pair in pairs.items() if pair == (d, total)]
+        assert ring_gap.minimum_with_mean(n) == (d, Fraction(total, n - 1), steps)
+    assert ring_gap.minimum_with_mean(36) == (6, Fraction(118, 35), [7])
+
+
+def test_huge_prism_and_piecewise_formula():
+    """Призма C_n × K₂ имеет известный профиль, на длинных отрезках проверяем и внутренние точки."""
+    for rows in (4, 10, 10**32, 2**1000):
+        prism = ring_gap.htg_profile(2, rows, 0)
+        assert prism.diameter == rows // 2 + 1
+        assert prism.wiener() == rows * (rows * rows // 2 + rows)
+        assert prism.sphere(rows // 2) == 3
+        assert prism.sphere(rows // 2 + 1) == 1
+    for profile in (
+        prism,
+        ring_gap.htg_profile(10**32, 10**40, 6732873510),
+        ring_gap.haar_profile(10**44, (0, 3, 10**20)),
+        ring_gap.ring_profile(10**50, 785641270231253),
+    ):
+        runs = profile.distance_runs()
+        assert len(runs) <= 336
+        size = 0
+        for radius, count, first, step in runs:
+            for i in (0, count // 3, count // 2, count - 1):
+                assert first + i * step == profile.sphere(radius + 2 * i)
+            size += first * count + step * count * (count - 1) // 2
+        assert size == profile.order
+
+
+def test_mean_cli(monkeypatch, capsys):
+    """Проверяет точный вывод среднего расстояния дробью."""
+    monkeypatch.setattr("sys.argv", ["ring_gap.py", "36", "--mean"])
+    ring_gap.main()
+    assert "D_CR=6  c=7  среднее=118/35" in capsys.readouterr().out
+
+
+def test_zero_jump_transmission():
+    """Независимая сумма по прямоугольнику смещений, включая пограничный случай A=B."""
+    for a in (*range(1, 21), 10**80):
+        for b in (*range(2, 21), 10**80):
+            small = min(a, b)
+            extra = 2 * (small**3 - small) // 3
+            expected = 2 * a * b * (a + max(a, b)) + extra
+            assert ring_gap.htg_profile(2 * a, 2 * b, 0).transmission() == expected
+    assert ring_gap.htg_profile(6, 16, 0).wiener() == 26112
+    assert ring_gap.htg_profile(8, 8, 0).wiener() == 9472
+
+
+def test_polyhex_shift_and_open_range():
+    """Строит рёбра в нумерации §2 Zhang, Xu, Yang без перехода к координатам HTG."""
+    for p in range(2, 14):
+        for q in range(1, 7):
+            for t in range(p):
+                if q == 1 and t in (0, p - 1):
+                    with pytest.raises(ValueError):
+                        ring_gap.polyhex_profile(p, q, t)
+                    continue
+                adj = [[] for _ in range(2 * p * q)]
+                for j in range(q):
+                    for i in range(2 * p):
+                        u = j * 2 * p + i
+                        v = j * 2 * p + (i + 1) % (2 * p)
+                        adj[u].append(v)
+                        adj[v].append(u)
+                        if i % 2:
+                            v = (j + 1) % q * 2 * p + (i + 1 + (2 * t if j == q - 1 else 0)) % (2 * p)
+                            adj[u].append(v)
+                            adj[v].append(u)
+                _eccentricity(adj, ring_gap.polyhex_profile(p, q, t))
+    for params in ((1, 2, 0), (3, 0, 0), (4, 2, 4), (5, 2, -1)):
+        with pytest.raises(ValueError):
+            ring_gap.polyhex_profile(*params)
+    # Опубликованные режимы (таблицы I, II) и три ранее незаполненные ячейки таблицы II.
+    for p, q, t, expected in (
+        (9, 5, 2, 21105),
+        (11, 6, 8, 62040),
+        (12, 4, 9, 31584),
+        (11, 4, 1, 21384),
+        (12, 4, 4, 24384),
+        (13, 5, 3, 52845),
+    ):
+        assert ring_gap.polyhex_profile(p, q, t).wiener() == expected
+
+
+def test_htg_isomorphism_exceptions():
+    """Проверяет, что одной эквивалентности решёток и одного профиля недостаточно."""
+    key = ring_gap.htg_isomorphism_key
+    for k in (2, 3, 4, 17, 10**40):
+        assert key(k, 4, k) == key(k, 4, k + 2) == key(2, 2 * k, 2) == (1, 4 * k, 2 * k - 1)
+    for n, representatives in ((8, 1), (16, 2), (18, 2), (24, 1), (36, 4), (200, 8)):
+        d, params = ring_gap.htg_minima(n)
+        keys = sorted({key(*t) for t in params})
+        assert len(keys) == representatives
+        assert ring_gap.htg_minima(n, up_to_isomorphism=True) == (d, keys)
+    for n in (18, 36, 54):
+        pappus_type = 3, n // 3, 3
+        cyclic = 1, n, n // 3 - 1
+        assert key(*pappus_type) != key(*cyclic)
+        assert ring_gap.htg_profile(*pappus_type).wiener() == ring_gap.htg_profile(*cyclic).wiener()
+
+
+def test_htg_isomorphism_independent():
+    """Сравнивает все классы с прямой проверкой изоморфизма VF2++."""
+    import networkx as nx
+
+    for n in range(6, 32, 2):
+        by_key = {}
+        for columns in range(1, n // 4 + 1):
+            rows, rem = divmod(n, columns)
+            if rem or rows % 2:
+                continue
+            for jump in range(columns % 2, rows, 2):
+                if columns == 1 and jump in (1, rows - 1):
+                    continue
+                params = columns, rows, jump
+                adj = _htg_adjacency(*params)
+                graph = nx.Graph({u: row for u, row in enumerate(adj)})
+                key = ring_gap.htg_isomorphism_key(*params)
+                if key in by_key:
+                    assert nx.vf2pp_is_isomorphic(graph, by_key[key])
+                else:
+                    assert key == params
+                    assert all(not nx.vf2pp_is_isomorphic(graph, g) for g in by_key.values())
+                    by_key[key] = graph

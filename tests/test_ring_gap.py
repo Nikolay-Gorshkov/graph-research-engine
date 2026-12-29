@@ -627,7 +627,7 @@ def test_prescribed_even_gap(monkeypatch):
 
     monkeypatch.setattr(ring_gap, "_bases", forbidden)
     for r in (2, 4, 6, 8, 14, 20, 24, 26, 34, 44, 48, 80, 100):
-        data = ring_gap.exact_separation(r)
+        data = ring_gap.exact_separation(r, legacy=True)
         j, w, n = data["j"], data["w"], data["n"]
         assert n == 2 * j * (3 * j + 2 * w)
         assert ring_gap.separation_certificate(r, j, w)
@@ -652,7 +652,7 @@ def test_prescribed_odd_gap():
     from math import isqrt
 
     for r in (1, 3, 5, 7, 9, 11, 15, 17, 21, 31):
-        data = ring_gap.exact_separation(r)
+        data = ring_gap.exact_separation(r, legacy=True)
         j, w, n = data["j"], data["w"], data["n"]
         z = w + r * r + r + 1
         assert isqrt(z) ** 2 == z

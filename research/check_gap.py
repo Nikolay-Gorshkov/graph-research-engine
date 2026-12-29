@@ -223,6 +223,105 @@ def _matches(m, basis, shifts):
     return False
 
 
+def _exclude_square(product, limit, x):
+    """Исключает Y²=product+ν² для всех |ν|≤limit без перебора знаков."""
+    top = product + limit * limit
+    if top < 0:
+        return
+    last = isqrt(top)
+    if last * last < product:
+        return
+    # До R=200 достаточно прямой проверки каждого ν, поскольку limit≤3R.
+    # На длинном интервале идём от каждого возможного квадрата обратно к ν².
+    if limit <= 600:
+        for nu in range(limit + 1):
+            square = product + nu * nu
+            _require(square < 0 or isqrt(square) ** 2 != square, f"Не исключён квадрат при x={x}")
+    else:
+        for root in range(last, -1 if product <= 0 else isqrt(product - 1), -1):
+            diff = root * root - product
+            _require(isqrt(diff) ** 2 != diff, f"Не исключён квадрат при x={x}")
+
+
+def _residual_bases(j, w, c, extra):
+    """Все покрывающие базисы нового семейства при пороге d=2j+w+extra.
+
+    Из §5.1 исключаем g<h и g>h с фактическим 12m, где h=6j+2w.
+    При x=2j−p остаются k=2extra−x и δs=3x²+4xw+4c. Для y=−x>extra
+    правая часть плюс k² отрицательна по выпуклости и обоим концам
+    допустимого интервала. При −extra≤x≤2extra, x≠0, проверяем квадраты.
+    Для x=0 пишем δ=2a, s=2b. Тогда ab=c, a,b>0 и из целочисленности
+    второй координаты следует V=(b−a)/2 целое. При |V|≤extra число
+    T=(a+b)/2 однозначно задано уравнением T²=c+V². Проверяем оба
+    порядка множителей, не предполагая, какие из них даст генератор.
+    """
+    m, h, d = j * (3 * j + 2 * w) + c, 6 * j + 2 * w, 2 * j + w + extra
+    e = d % 2
+    _require(
+        (h - 1) ** 2 < 12 * m <= h * h
+        and d * d + ((d + 1) // 2) ** 2 < 2 * m
+        and 12 * m - (h - 1) ** 2 > 3 * (3 * d + e - h + 1) ** 2
+        and (h + 1) ** 2 - 12 * m > (6 * d + 3 * e - 2 * h - 2) ** 2 + 3 * e,
+        "Нарушены условия исключения g≠h",
+    )
+    last = isqrt(4 * m // 3) - 2 * j
+    if last > extra:
+        for y in (extra + 1, last):
+            _require(y * y - (w - extra) * y + extra**2 + c < 0, "Не исключены x < −R")
+    for x in range(-extra, 2 * extra + 1):
+        if not x:
+            continue
+        _exclude_square(x * (3 * x + 4 * w) + 4 * c, 2 * extra - x, x)
+    for v in range(-extra, extra + 1):
+        t = isqrt(c + v * v)
+        if t * t != c + v * v:
+            continue
+        p, q, a, b = 2 * j, j - t + v, j + t + v, 2 * j + w + v
+        _require(p * b - q * a == m and 3 * p * p <= 4 * m, "Неверный определитель или длина периода")
+        _require(p >= 2 and 0 <= 2 * q <= p and 0 <= a < p, "Неверная форма базиса")
+        if _covers(d, (p, q, a, b)):
+            yield p, q, a, b
+
+
+def _residual_record(r, data):
+    """Исключает меньшие диаметры и проверяет ядра предъявленных графов."""
+    j, w = data["j"], data["w"]
+    c, z = data.get("residual"), data.get("center")
+    # В первой серии z=0 или 1. В равномерной серии z=q−2s при r=q+s.
+    # Аргумент по всем |V|≤z+r не требует знания конкретного выбора q,s.
+    _require(type(c) is int and c > 0 and type(z) is int and 0 <= z < r, "Неверные остаток или центр")
+    # Вместо асимптотической достаточной оценки w используем точные
+    # неравенства _residual_bases. Это сохраняет и малые сертификаты.
+    _require(w > 0 and j >= w * w, "Неверные j,w")
+    m, d = j * (3 * j + 2 * w) + c, 2 * j + w + z
+    _require(data["n"] == 2 * m and data["gap"] == r, "Не совпадает порядок или разрыв")
+    _require((data["htg"], data["haar"], data["cr"]) == (d, d, d + r), "Неверные минимумы")
+    haar, cr = [], []
+    for basis in _residual_bases(j, w, c, z + r):
+        _require(not _covers(d - 1, basis), "Есть меньший диаметр HTG")
+        if _covers(d, basis) and gcd(*basis) == 1:
+            haar.append(basis)
+        if _axis(*basis):
+            _require(not _covers(d + r - 1, basis), "Есть меньший диаметр CR")
+            cr.append(basis)
+    _check_witnesses(m, data, haar, cr)
+    return data["n"].bit_length()
+
+
+def _check_witnesses(m, data, haar, cr):
+    """Проверяет соответствие параметров одному из подтверждённых базисов."""
+    step, shifts = data["step"], data.get("shifts")
+    _require(
+        3 <= step <= m and step % 2 and any(_matches(m, basis, (0, -1, step // 2)) for basis in cr),
+        "Неверный шаг CR",
+    )
+    _require(isinstance(shifts, (tuple, list)) and len(shifts) == 3, "Нужны три сдвига")
+    _require(
+        all(type(x) is int and 0 <= x < m for x in shifts) and len(set(shifts)) == 3, "Неверные сдвиги"
+    )
+    _require(any(_matches(m, basis, shifts) for basis in haar), "Неверное ядро Хаара")
+
+
 def check_record(r, data):
     """Проверяет разрыв и оба параметрических свидетеля без вызовов ring_gap.
 
@@ -233,6 +332,8 @@ def check_record(r, data):
     _require(type(r) is int and r > 0 and isinstance(data, dict), "Некорректный разрыв или запись")
     keys = ("n", "j", "w", "htg", "haar", "cr", "gap", "step")
     _require(all(type(data.get(key)) is int for key in keys), "Нужны целые параметры")
+    if "residual" in data or "center" in data:
+        return _residual_record(r, data)
     j, w = data["j"], data["w"]
     m, d = j * (3 * j + 2 * w), 2 * j + w
     _require(w >= 12 * (r + 1) ** 2 and j >= w * w and not (j % 2 or w % 2), "Неверные j,w")
@@ -245,10 +346,7 @@ def check_record(r, data):
     for basis in _table(j, w, r):
         _require(not _axis(*basis), "Есть примитивная ось при x=0")
     for x in range(1, 2 * r + 1):
-        z = x * (3 * x + 4 * w)
-        for nu in range(-2 * r + x, 2 * r - x + 1):
-            square = z + nu * nu
-            _require(isqrt(square) ** 2 != square, "Не исключён квадрат при x>0")
+        _exclude_square(x * (3 * x + 4 * w), 2 * r - x, x)
 
     haar = 2 * j, j, j + 2, d + 1
     if r % 2:
@@ -263,13 +361,7 @@ def check_record(r, data):
         _require(p * b - q * a == m and 3 * p * p <= 4 * m, "Неверный определитель или длина периода")
         _require(p >= 2 and 0 <= 2 * q <= p and 0 <= a < p, "Неверная форма базиса")
         _require(_covers(target, basis) and not _covers(target - 1, basis), "Не совпал диаметр по сечениям")
-    step, shifts = data["step"], data.get("shifts")
-    _require(3 <= step <= m and step % 2 and _matches(m, cr, (0, -1, step // 2)), "Неверный шаг CR")
-    _require(isinstance(shifts, (tuple, list)) and len(shifts) == 3, "Нужны три сдвига")
-    _require(
-        all(type(x) is int and 0 <= x < m for x in shifts) and len(set(shifts)) == 3, "Неверные сдвиги"
-    )
-    _require(_matches(m, haar, shifts), "Неверное ядро Хаара")
+    _check_witnesses(m, data, (haar,), (cr,))
     return data["n"].bit_length()
 
 

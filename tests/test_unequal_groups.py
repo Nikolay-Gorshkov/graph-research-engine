@@ -1,6 +1,6 @@
 """Независимая проверка явных оснований и переходов при L=1."""
 
-from itertools import combinations
+from itertools import combinations, product
 
 from engine import layer_blocks, rules, unequal_groups
 
@@ -180,16 +180,19 @@ def _diameters(n, k, layers, h, e):
                 assert u // n != v // n
                 edge(u, v)
         assert all(len(row) == k + (w > 1) for row in graph)
+        # Одновременный обход из всех вершин. Для каждой сохраняем
+        # битовую маску всех вершин на расстоянии не более diameter.
+        reached = [1 << x for x in range(len(graph))]
+        full = (1 << len(graph)) - 1
         diameter = 0
-        for x in range(len(graph)):
-            reached = {x}
-            d = 0
-            while len(reached) < len(graph):
-                nxt = reached | set().union(*(graph[y] for y in reached))
-                assert reached != nxt
-                reached = nxt
-                d += 1
-            diameter = max(diameter, d)
+        while any(row != full for row in reached):
+            nxt = reached.copy()
+            for x, row in enumerate(graph):
+                for y in row:
+                    nxt[x] |= reached[y]
+            assert reached != nxt
+            reached = nxt
+            diameter += 1
         diameters.append(diameter)
     return tuple(diameters)
 
@@ -215,12 +218,28 @@ def test_square():
 
 
 def test_square_needs_optimal_base():
-    for r in (3, 5, 7):
+    for r in (3, 5, 7, 9):
         m = (r + 3) // 2
         args = m * r * r, (m - 1) * r, m + 1
         assert unequal_groups.square_impossible(*args)
         assert not unequal_groups.impossible(*args)
         assert _diameters(*args, *unequal_groups.four_candidate(*args)) == (2, 4)
         assert _diameters(*args, *unequal_groups.nonoptimal_candidate(*args)) == (3, 3)
-    assert unequal_groups.nonoptimal_candidate(486, 45, 7) is None  # r=9
+    assert unequal_groups.nonoptimal_candidate(2025, 120, 10) is None  # r=15
     assert unequal_groups.nonoptimal_candidate(45, 12, 6) is None  # лишние группы
+
+
+def test_field_nine():
+    add, mul = unequal_groups._field(9)
+    assert add[1][2] == 0 and mul[3][3] == 2
+    for x in range(9):
+        assert add[x][0] == mul[x][1] == x
+        assert sorted(add[x]) == list(range(9))
+        if x:
+            assert sorted(mul[x]) == list(range(9))
+    for x, y, z in product(range(9), repeat=3):
+        assert add[x][y] == add[y][x]
+        assert mul[x][y] == mul[y][x]
+        assert add[add[x][y]][z] == add[x][add[y][z]]
+        assert mul[mul[x][y]][z] == mul[x][mul[y][z]]
+        assert mul[x][add[y][z]] == add[mul[x][y]][mul[x][z]]

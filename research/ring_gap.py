@@ -93,14 +93,25 @@ def _two_extra(j: int, w: int) -> bool:
     return j == 2 * w * w and w % 4 == 1 and w >= 5
 
 
-def _no_square(r: int, w: int) -> bool:
-    """Исключает все положительные x=2r−k из доказательства §5.1."""
-    for x in range(1, 2 * r + 1):
-        z = x * (3 * x + 4 * w)
-        for v in range(2 * r - x + 1):
-            number = z + v * v
-            if isqrt(number) ** 2 == number:
+def _no_square(r: int, w: int, residual: int = 0) -> bool:
+    """Исключает все требующие проверки ненулевые x=2r−k из §5.1."""
+    # При x=−y верхний конец интервала равен
+    # 4(y²−(w−r)y+r²+C). Выпуклость позволяет проверить только концы.
+    negative = residual and max(1 - w + r, r * (2 * r - w)) + r * r + residual >= 0
+    for x in range(-r if negative else 1, 2 * r + 1):
+        if not x:
+            continue
+        z = x * (3 * x + 4 * w) + 4 * residual
+        # Квадрат Y² должен попасть в [z, z+(2r−x)²]. Перебираем
+        # корни Y этого короткого отрезка вместо всех сдвигов v.
+        root = isqrt(z - 1) + 1 if z > 0 else 0
+        limit = (2 * r - x) ** 2
+        remainder = root * root - z
+        while remainder <= limit:
+            if isqrt(remainder) ** 2 == remainder:
                 return False
+            remainder += 2 * root + 1
+            root += 1
     return True
 
 
@@ -183,7 +194,7 @@ def _odd_gap(r):
 
 
 def separation_example(r: int) -> tuple[int, int]:
-    """Строит параметры j,w с точной разностью диаметров r."""
+    """Прежняя серия с C=0 и точной разностью r. Для меньшего N см. exact_separation."""
     if type(r) is not int or r < 1:
         raise ValueError("Разрыв должен быть положительным целым")
     if r % 2:
@@ -220,10 +231,140 @@ def separation_example(r: int) -> tuple[int, int]:
     return j, w
 
 
-def exact_separation(r: int) -> dict:
-    """Сертифицирует оба оптимума по арифметике и двум явным графам без перебора."""
+def _odd_factors(n):
+    """Различные нечётные простые делители t=O(r²)."""
+    while n % 2 == 0:
+        n //= 2
+    p = 3
+    while p * p <= n:
+        if n % p == 0:
+            yield p
+            while n % p == 0:
+                n //= p
+        p += 2
+    if n > 1:
+        yield n
+
+
+def _uniform_split(r):
+    """Минимизирует σ(s)/s среди r=q+s с простым 0.7r<q<0.9r и нечётным делителем s."""
+    prime = bytearray(b"\x01") * (r + 1)
+    for p in range(2, isqrt(r) + 1):
+        if prime[p]:
+            prime[p * p :: p] = bytes((r - p * p) // p + 1)
+    limit = (3 * r - 1) // 10
+    sigma = [0] * (limit + 1)
+    for factor in range(1, limit + 1):
+        for i in range(factor, limit + 1, factor):
+            sigma[i] += factor
+    best = 0
+    for s in range(r // 10 + 1, limit + 1):
+        if s & (s - 1) and prime[r - s] and (not best or sigma[s] * best < sigma[best] * s):
+            best = s
+    return (r - best, best) if best else None
+
+
+def _residual_gap(r, split=None):
+    """Два соседних произведения с одной разностью квадратов C, §5.1.
+
+    Вместо блокировки O(r) осей остаются одна или две центральные
+    ориентации. На них запрещаем CR, сохраняя циклический фактор.
+    """
+    if split:
+        large, small = split
+        t, z = large + 2 * small, large - 2 * small
+    elif r % 2:
+        t, z = (r * r - 1) // 2, 0
+    else:
+        u = r // 2
+        z = int(isqrt(2 * u * u - 1) ** 2 == 2 * u * u - 1)
+        t = u * u + z * u - 1
+    c = t * t - z * z
+    target = r + z
+    a1 = 2 * small if split else t + 1 + (r % 2 == 0) - target
+    b1 = a1 + 2 * target
+    offset = (3 * a1 + b1) // 2
+    # Для нечётного r в центре вторую ось закрывает q|t,
+    # для чётного — общий множитель два.
+    if split:
+        # У C=8sq вторая ось блокируется двумя простыми, по одному
+        # для каждой ориентации пары (4s,2q).
+        divisor = next(_odd_factors(small))
+        factors = [divisor, large]
+        q = divisor
+        j, w, modulus = 1, 0, 2
+        forbidden = divisor * large
+    else:
+        factors = list(_odd_factors(t))
+        q = factors[0] if r % 2 else None
+        j, w, modulus = (1, 0, 2) if r % 2 else ((t + z) % 2, 1 - z, 2)
+        forbidden = t
+    labels = sorted({t - z, t + z})
+    for a in labels:
+        forbidden *= (a - a1) * (a + a1)
+    primes = (p for p in _primes_after(2) if forbidden % p)
+    for a in labels:
+        for sign in (-1, 1):
+            p = next(primes)
+            inv = pow(modulus, -1, p)
+            j += modulus * ((sign * a - j) * inv % p)
+            w += modulus * ((-sign * (t + a) - w) * inv % p)
+            modulus *= p
+    lower = max(12 * target**2, r**3) if split else 12 * target**3
+    w = lower + (w - lower) % modulus
+    while (q is not None and ((not split and w % q == 0) or (w + offset) % q == 0)) or not _no_square(
+        target, w, c
+    ):
+        w += modulus
+    for p in factors:
+        label = 0 if split or p == q else 1 + int(a1 % p == 1)
+        j += modulus * ((label - j) * pow(modulus, -1, p) % p)
+        modulus *= p
+    rest = w + offset
+    while (common := gcd(rest, modulus)) > 1:
+        rest //= common
+    j += modulus * ((a1 + 1 - j) * pow(modulus, -1, rest) % rest)
+    j = w * w + (j - w * w) % (modulus * rest)
+    d = 2 * j + w
+    m = j * (3 * j + 2 * w) + c
+    center = 2 * j, j - t + z, j + t + z, d + z
+    final = 2 * j, j - a1, j + b1, d + target
+    for basis, bound in ((center, d + z), (final, d + target)):
+        p0, q0, a0, b0 = basis
+        if p0 * b0 - q0 * a0 != m or not _covers(bound, *basis):
+            raise ArithmeticError("Неверное покрытие решётки")
+    if gcd(*center) != 1 or gcd(j - a1, w + offset) != 1:
+        raise ArithmeticError("Ошибка примитивности")
+    for a in labels:
+        if min(gcd(j - a, w + t + a), gcd(2 * j, j + 2 * t - a), gcd(j + a, w - t - a)) <= 1:
+            raise ArithmeticError("Не исключена центральная ось")
+    step = next(_steps(m, *final))
+    shifts = _haar_shifts(m, *center)
+    if haar_diameter(m, shifts) != d + z or diameter(2 * m, step) != d + target:
+        raise ArithmeticError("Не совпадают диаметры явных графов")
+    return dict(
+        n=2 * m,
+        j=j,
+        w=w,
+        residual=c,
+        center=z,
+        htg=d + z,
+        haar=d + z,
+        cr=d + target,
+        gap=r,
+        shifts=shifts,
+        step=step,
+    )
+
+
+def exact_separation(r: int, *, legacy: bool = False, uniform: bool = False) -> dict:
+    """Строит точный разрыв. legacy сохраняет серию C=0, uniform гарантирует N=O(r¹²)."""
     if type(r) is not int or r < 1:
         raise ValueError("Для точного построения нужен положительный целый разрыв")
+    if legacy and uniform:
+        raise ValueError("Серии legacy и uniform несовместимы")
+    if r >= 4 and not legacy:
+        return _residual_gap(r, _uniform_split(r) if uniform else None)
     j, w = separation_example(r)
     if not separation_certificate(r, j, w):
         raise ArithmeticError("Не выполнены условия сертификата разрыва")
@@ -639,6 +780,20 @@ def _haar_shifts(m: int, p: int, q: int, a: int, b: int) -> tuple[int, int, int]
     return 0, min(s, t), max(s, t)
 
 
+def _square_deltas(p, product, top):
+    """Перебирает оба знака по очереди, сохраняя порядок возрастания δ."""
+    low = isqrt(product - 1) + 1
+    for sign, roots in ((-1, range(top, low - 1, -1)), (1, range(low, top + 1))):
+        for y in roots:
+            remainder = y * y - product
+            h = isqrt(remainder)
+            if h * h != remainder or (not h and sign == 1):
+                continue
+            delta = y + sign * h
+            if delta <= p and (delta - p) % 2 == 0:
+                yield delta
+
+
 def _product_bases(m: int, d: int, p: int, t: int, k: int, product: int):
     """Восстанавливает все базисы с заданным произведением (p−2q)(2a−p), §4."""
     if k < 0:
@@ -665,14 +820,18 @@ def _product_bases(m: int, d: int, p: int, t: int, k: int, product: int):
         h = isqrt(x * x - product)
         if h * h != x * x - product or (x - h - p) % 2:
             return
-        start, stop, step = x - h, min(p, x + h), max(1, 2 * h)
+        deltas = range(x - h, min(p, x + h) + 1, max(1, 2 * h))
+    elif product > 0 and (x - 1 - 4 * k // m.bit_length()) ** 2 < product:
+        # На проверку корней уходит O(k+log N) операций.
+        deltas = _square_deltas(p, product, min(x, t + k))
     else:
         y = isqrt(v)
         # (δ−k)² ≤ u ≤ (δ+k)² и (δ−t−k)² ≤ v.
         start = max(1, k - x, x + (x * x < u) - k, t + k - y)
         start += (p - start) % 2
-        stop, step = min(p, k + x, t + k + y), 2
-    for delta in range(start, stop + 1, step):
+        stop = min(p, k + x, t + k + y)
+        deltas = range(start, stop + 1, 2)
+    for delta in deltas:
         if product % delta:
             continue
         s = product // delta
@@ -1022,6 +1181,9 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("n", nargs="?", type=int, help="чётный порядок кольца")
     mode.add_argument("--separation", type=int, metavar="R", help="построить заданный разрыв CR и Haar")
+    parser.add_argument(
+        "--uniform", action="store_true", help="использовать серию порядка O(R¹²) для --separation"
+    )
     mode.add_argument("--verify", type=int, metavar="N", help="сверить все чётные порядки от 6 до N")
     mode.add_argument("--reference", type=Path, help="каталог Datasets версии f788ade")
     answer = parser.add_mutually_exclusive_group()
@@ -1031,6 +1193,8 @@ def main():
         "--mean", action="store_true", help="среди оптимальных шагов минимизировать среднее расстояние"
     )
     args = parser.parse_args()
+    if args.uniform and args.separation is None:
+        parser.error("Для --uniform укажите --separation")
     if args.n is None and (args.all or args.step is not None or args.mean):
         parser.error("Для --all, --step или --mean укажите порядок кольца")
     if args.separation is not None:
@@ -1038,7 +1202,7 @@ def main():
 
         if args.separation < 1:
             parser.error("Нужен положительный целый разрыв")
-        data = exact_separation(args.separation)
+        data = exact_separation(args.separation, uniform=args.uniform)
         try:
             result = json.dumps(data)
         except ValueError:

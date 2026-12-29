@@ -153,10 +153,32 @@ def _prime(r):
     return r >= 2 and all(r % a for a in range(2, isqrt(r) + 1))
 
 
+def _field(r):
+    """Таблицы сложения и умножения для простых порядков и F₉."""
+    if r == 9:
+        # Номер a+3b представляет a+bi, где i²=−1. У X²+1 нет корней в F₃.
+        add = [[0] * r for _ in range(r)]
+        mul = [[0] * r for _ in range(r)]
+        for x, y in product(range(r), repeat=2):
+            b, a = divmod(x, 3)
+            d, c = divmod(y, 3)
+            add[x][y] = (a + c) % 3 + 3 * ((b + d) % 3)
+            mul[x][y] = (a * c - b * d) % 3 + 3 * ((a * d + b * c) % 3)
+        return add, mul
+    if not _prime(r):
+        return None
+    return (
+        [[(x + y) % r for y in range(r)] for x in range(r)],
+        [[x * y % r for y in range(r)] for x in range(r)],
+    )
+
+
 def nonoptimal_candidate(n, k, w):
     """Контрпример с D(H)=D=3. Для Q это основание недопустимо.
 
-    Пусть r≥3 нечётное простое, m=(r+3)/2. В каждой группе F_r² выбираем
+    Пусть r≥3 есть степень нечётного простого, m=(r+3)/2. При NW≤4096
+    единственный составной порядок поля в этом семействе равен 9.
+    В каждой группе F_r² выбираем
     (r+1)/2 различных линейных форм с точностью до множителя. Действие
     J=[[1,1],[d−1,−1]] на формах справа при квадратичном невычете d
     разбивает r+1 направлений на пары. Действительно, J²=dI, а собственное
@@ -184,17 +206,21 @@ def nonoptimal_candidate(n, k, w):
     if not square_impossible(n, k, w):
         return None
     m, r = w - 1, k // (w - 2)
-    if 2 * m != r + 3 or not _prime(r):
+    if 2 * m != r + 3 or (field := _field(r)) is None:
         return None
-    nonsquare = next(u for u in range(2, r) if pow(u, (r - 1) // 2, r) == r - 1)
+    add, mul = field
+    neg = [row.index(0) for row in add]
+    squares = {mul[x][x] for x in range(r)}
+    nonsquare = next(u for u in range(2, r) if u not in squares)
+    coeff = add[nonsquare][neg[1]]
     seen = set()
     slopes = []
     for z in [0, r, *range(1, r)]:
         if z in seen:
             continue
         a, b = (0, 1) if z == r else (1, z)
-        p, q = (a + (nonsquare - 1) * b) % r, (a - b) % r
-        seen.add(q * pow(p, -1, r) % r if p else r)
+        p, q = add[a][mul[coeff][b]], add[a][neg[b]]
+        seen.add(mul[p].index(q) if p else r)
         slopes.append(z)
     size = r * r
     adj = [set() for _ in range(n)]
@@ -208,7 +234,7 @@ def nonoptimal_candidate(n, k, w):
             elif diff == m - 1:
                 z = x
             else:
-                z = (x + slopes[diff] * y) % r
+                z = add[x][mul[slopes[diff]][y]]
             rows[z].append(i * size + x * r + y)
         return rows
 
@@ -220,17 +246,18 @@ def nonoptimal_candidate(n, k, w):
     # Каждый оборот проходит группы по порядку, y текущей точки равен
     # x следующей. При фиксированном b замена a на первую координату
     # следующего оборота d — биекция. В последней паре (c,d) при
-    # фиксированном d замена b на c=d+b также биекция.
+    # фиксированном d замена b на c=d+b также биекция. В d берём
+    # следующий номер лексикографически, в c складываем элементы поля.
     order = []
     for a, b in product(range(r), repeat=2):
         d = (a + (b == r - 1)) % r
-        c = (d + b) % r
+        c = add[d][b]
         row = [(a, b), (b, a)] * (m // 2 - 1)
         row.extend([(a, b), (b, c), (c, d)] if m % 2 else [(a, b), (b, d)])
         order.extend(i * size + x * r + y for i, (x, y) in enumerate(row))
     groups = [range(i * size, (i + 1) * size) for i in range(m)]
     perm = [
-        i * size + (x + y) % r * r + ((nonsquare - 1) * x - y) % r
+        i * size + add[x][y] * r + add[mul[coeff][x]][neg[y]]
         for i, x, y in product(range(m), range(r), range(r))
     ]
     return _result(n, w, order, adj, groups, perm)

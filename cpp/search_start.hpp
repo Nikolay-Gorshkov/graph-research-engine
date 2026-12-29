@@ -9,6 +9,7 @@
 #pragma once
 #include "search_graph.hpp"
 #include "cubic_start.hpp"
+#include "double_start.hpp"
 
 namespace gre::search {
 /**
@@ -274,6 +275,15 @@ inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
         // N = 4m. Шаги ±1, …, ±(m−2), ±(m+2) покрывают все расстояния за два шага.
         std::swap(steps[n / 4 - 3], steps[n / 4]);
     } else if (!mix && p.start == "auto" && k >= 4 && k < n - 1) {
+        // В циркулянте сложение шагов коммутативно. Даже с антиподом за
+        // два шага достижимо не более ceil((k+1)²/2) вершин. Выше границы
+        // сначала проверяем нециклические конструкции. Новый выбор касается
+        // только начального P, фиксированные основания и рестарты не меняем.
+        const bool beyond = n > ((k + 1) * (k + 1) + 1) / 2;
+        if (p.w == 1 && beyond) {
+            if (auto chords = double_start::construct(n, k); !chords.empty())
+                return chords;
+        }
         // Для циркулянта достаточно одного источника. Переберём все
         // одношаговые варианты и ограниченное число остальных.
         const int use = (k - 2) / 2;
@@ -317,6 +327,30 @@ inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
             if (d == 2)
                 break;
         }
+        if (p.w == 1 && k == 4 && best.first > 3 && 24 <= n && n <= 34) {
+            // Два гамильтоновых цикла. Удаление последней метки и соединение
+            // её соседей в каждом цикле сохраняет диаметр три на всём отрезке
+            // 24…34. Для каждого n отсутствие общих рёбер и все расстояния
+            // проверяются в test_start_quality.py. Нижняя оценка 3 из n>4²+1.
+            constexpr int outer[] = {0,  27, 1,  2,  25, 33, 24, 26, 3,  32, 4,  5,
+                                     6,  31, 7,  8,  9,  29, 10, 28, 11, 12, 13, 14,
+                                     30, 15, 16, 17, 18, 19, 20, 21, 22, 23};
+            constexpr int inner[] = {0,  8,  12, 17, 4,  23, 24, 7,  20, 10, 5, 13,
+                                     33, 2,  19, 32, 27, 6,  15, 21, 11, 3,  1, 9,
+                                     16, 25, 22, 28, 31, 18, 30, 26, 29, 14};
+            int pos[34], index = 0;
+            for (int x : outer)
+                if (x < n)
+                    pos[x] = index++;
+            Edges chords;
+            int previous = inner[33];
+            for (int x : inner)
+                if (x < n) {
+                    chords.push_back(edge(pos[previous], pos[x]));
+                    previous = x;
+                }
+            return chords;
+        }
         // Запасной циркулянт. Интервалы радиуса a покрывают смещения
         // до половины окружности. При нечётном K помогает антипод.
         const int half = k / 2, a = (half + k % 2) / 2, b = half - a, width = 2 * a + 1;
@@ -336,6 +370,9 @@ inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
             for (int s = 2; int(steps.size()) < use && 2 * s < n; ++s)
                 add(s);
             check(int(steps.size()) == use, "Недостаточно шагов циркулянта");
+        } else if (p.w == 1 && !beyond && best.first > 2) {
+            if (auto chords = double_start::construct(n, k); !chords.empty())
+                return chords;
         }
     }
 

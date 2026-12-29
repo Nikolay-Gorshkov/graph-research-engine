@@ -77,8 +77,14 @@ def test_complete_range():
 
 
 def test_outside():
-    for params in [(4, 3, 5, 1), (6, 3, 4, 3), (10, 4, 5, 2), (6, 3, 6, 2), (7, 6, 5, 3)]:
+    for params in [(4, 3, 5, 1), (6, 3, 4, 3), (9, 4, 10, 2), (6, 3, 6, 2), (7, 6, 5, 3)]:
         assert sparse_layers.candidate(*params) is None
-    # Дополнение связно, хотя K≥N/2. Разбиения у данного основания нет.
+
+
+def test_without_split():
+    # Дополнение связно, хотя K≥N/2. Орбитная схема работает без разбиения.
     h = [(i, (i + 2) % 8) for i in range(8)]
-    assert sparse_layers.construct(8, 4, 4, 2, h) is None
+    e = sparse_layers.construct(8, 4, 4, 2, h)
+    verify.check(8, 4, 4, 2, h, e, expected=3)
+    h, e = sparse_layers.candidate(10, 4, 5, 2)
+    verify.check(10, 4, 5, 2, h, e, expected=3)

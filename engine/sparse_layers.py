@@ -1,4 +1,4 @@
-"""Переходы степени 2≤L<W−1 с диаметром не больше трёх.
+"""Переходы степени 2≤L<W−1 с диаметром от двух до четырёх.
 
 В полном основании достаточно одного ребра на пару слоёв. Если основание
 содержит остовный K_{a,b}, достаточно четырёх рёбер с разными парами
@@ -6,11 +6,15 @@
 и тратим не более одного внутреннего шага в каждом слое.
 
 На W слоях используем разбиение полного графа на паросочетания при чётном
-W или на циклические 2-факторы при нечётном. Конструкция переходов линейна
-по размеру ответа. Отсутствие конструкции не исключает других решений.
+W или на циклические 2-факторы при нечётном. Построения по факторам линейны
+по размеру ответа. Для малых задач дополнительно проверяем схемы, инвариантные
+при сдвиге слоёв. Отсутствие конструкции не исключает других решений.
 """
 
+from functools import lru_cache, reduce
 from itertools import combinations
+from math import gcd
+from operator import or_
 
 from . import unequal_groups
 
@@ -218,26 +222,322 @@ def _minimum(n, k, w, l):
     return minimum if 2 * k >= n and 2 * minimum <= n else 0
 
 
+# Тройки (x,y,d) задают все рёбра (i,x)—(i+d,y) по модулю W.
+# Найдены переключениями концов рёбер на факторе по сдвигам слоёв.
+# Это только начальные данные. На фактическом H проверяем всё покрытие.
+_EXAMPLES = {
+    (6, 4, 6, 4): (
+        2,
+        (
+            (5, 1, 1),
+            (2, 3, 2),
+            (4, 0, 5),
+            (3, 0, 1),
+            (4, 0, 2),
+            (2, 1, 1),
+            (4, 5, 3),
+            (5, 2, 2),
+            (1, 5, 2),
+            (4, 1, 2),
+            (0, 3, 2),
+            (2, 3, 3),
+        ),
+    ),
+    (8, 5, 7, 5): (
+        2,
+        (
+            (2, 7, 3),
+            (4, 1, 5),
+            (3, 3, 6),
+            (0, 0, 2),
+            (5, 2, 1),
+            (5, 1, 3),
+            (1, 3, 4),
+            (5, 6, 6),
+            (7, 2, 6),
+            (2, 7, 2),
+            (4, 0, 3),
+            (1, 0, 6),
+            (7, 5, 2),
+            (4, 4, 6),
+            (6, 3, 3),
+            (1, 6, 5),
+            (2, 0, 4),
+            (6, 5, 3),
+            (6, 4, 5),
+            (3, 7, 4),
+        ),
+    ),
+    (12, 5, 7, 2): (
+        3,
+        (
+            (0, 4, 2),
+            (4, 2, 2),
+            (0, 6, 1),
+            (1, 3, 4),
+            (9, 2, 1),
+            (7, 3, 6),
+            (6, 10, 1),
+            (8, 8, 3),
+            (9, 11, 2),
+            (5, 10, 3),
+            (1, 7, 2),
+            (11, 5, 3),
+        ),
+    ),
+    (17, 4, 6, 3): (
+        3,
+        (
+            (13, 1, 3),
+            (7, 1, 2),
+            (10, 9, 3),
+            (16, 5, 3),
+            (3, 7, 3),
+            (12, 13, 5),
+            (12, 6, 5),
+            (15, 5, 1),
+            (8, 6, 2),
+            (3, 8, 2),
+            (4, 14, 4),
+            (15, 4, 5),
+            (6, 9, 5),
+            (11, 13, 4),
+            (10, 14, 1),
+            (5, 4, 1),
+            (3, 7, 1),
+            (15, 14, 2),
+            (11, 12, 3),
+            (8, 2, 1),
+            (0, 0, 2),
+            (2, 10, 4),
+            (1, 16, 5),
+            (9, 0, 5),
+            (2, 11, 3),
+            (16, 16, 3),
+        ),
+    ),
+}
+
+# Два более крупных примера кодируем заменами отдельных орбит
+# в последовательности аффинных перестановок. Индексы от нуля.
+_REPAIRS = {
+    (49, 10, 4, 2): (
+        ((25, 47, 1, 0),),
+        (
+            (0, 21, 0, 3),
+            (5, 26, 25, 3),
+            (13, 21, 13, 2),
+            (21, 29, 33, 1),
+            (22, 47, 22, 2),
+            (26, 5, 11, 3),
+            (33, 44, 33, 3),
+            (44, 39, 20, 3),
+            (46, 9, 46, 2),
+        ),
+    ),
+    (58, 9, 6, 4): (
+        ((13, 5, 3, 3), (57, 57, 3, 2)),
+        (
+            (5, 2, 12, 4),
+            (20, 25, 20, 2),
+            (22, 40, 22, 4),
+            (25, 33, 40, 4),
+            (37, 55, 22, 1),
+            (48, 0, 49, 3),
+            (55, 37, 24, 5),
+            (58, 48, 57, 3),
+            (61, 3, 54, 5),
+            (75, 1, 17, 4),
+            (113, 5, 55, 4),
+        ),
+    ),
+}
+
+
+def _affine(n, w, l, forms):
+    """Перестановка x→ax+b со сдвигом слоя 1+(ux+v) mod (W−1).
+
+    У каждого номера есть по одному исходящему и входящему ребру.
+    Для нечётного L последнюю единицу степени дают пары соседних
+    членов перестановки, а для нечётного N — антиподы на слоях.
+    """
+    for index, (a, b, u, v) in enumerate(forms):
+        if index < l // 2:
+            for x in range(n):
+                yield x, (a * x + b) % n, 1 + (u * x + v) % (w - 1)
+        elif n % 2:
+            for x in range(n):
+                yield x, x, w // 2
+        else:
+            for x in range(n // 2):
+                yield (2 * a * x + b) % n, (2 * a * x + b + a) % n, 1 + (u * x + v) % (w - 1)
+
+
+def _orbits(n, k, w, l, adj, four):
+    """Ограниченный набор схем независимо от числа помеченных графов."""
+    key = n, k, w, l
+    if key in _EXAMPLES:
+        yield _EXAMPLES[key]
+    if key == (8, 6, 7, 5):
+        # В дополнении примера (8,5) есть паросочетание (05)(31)(72)(46).
+        # Сопоставляем его дополнению заданного H. Добавленные внутренние
+        # рёбра не увеличат расстояний.
+        missing = [(x, y) for x, y in combinations(range(n), 2) if y not in adj[x]]
+        pi = dict(zip((0, 5, 3, 1, 7, 2, 4, 6), (v for edge in missing for v in edge), strict=True))
+        yield 2, tuple((pi[x], pi[y], d) for x, y, d in _EXAMPLES[8, 5, 7, 5][1])
+    if key in _REPAIRS:
+        forms, changes = _REPAIRS[key]
+        arcs = list(_affine(n, w, l, forms))
+        for i, x, y, d in changes:
+            arcs[i] = x, y, d
+        yield 3, arcs
+    # При недостижимости трёх шагов берём два дальних сдвига.
+    # На крупных основаниях ограничиваем число полных проверок двумя.
+    if four:
+        starts = ((1, 4, 1, 3), (1, 13, 3, 6))
+    else:
+        starts = ((1, 2, 4, 1), (-3, 2, 2, 1), (5, 4, 4, 3), (-1, 5, 2, 0))
+    for first in starts[: 2 if n > 24 else 4]:
+        if gcd(n, first[0]) == 1:
+            forms = (first, (1, 3, 2, 1), (1, 5, 1, 1))
+            yield 3, _affine(n, w, l, forms[: (l + 1) // 2])
+
+
+def _radius(n, w, adj, ports, limit):
+    """Битовые шары всех представителей орбит, по одному из каждого номера.
+
+    Сдвиг слоя — автоморфизм. Шар радиуса r+1 вершины (0,x) равен
+    объединению шаров радиуса r её замкнутой окрестности. В каждом слое
+    эти шары получаются циклическим сдвигом масок первого слоя на iN бит.
+    Поэтому достаточно N источников даже для произвольного основания H.
+    """
+    size = n * w
+    full = (1 << size) - 1
+    rows = [row + ext for row, ext in zip(adj, ports, strict=True)]
+    balls = [sum(1 << y for y in row) for row in rows]
+    for distance in range(2, limit + 1):
+        lookup = [(x << h) & full | (x >> (size - h)) for h in range(0, size, n) for x in balls]
+        values = (reduce(or_, map(lookup.__getitem__, row)) for row in rows)
+        if distance == limit:
+            return distance if all(mask == full for mask in values) else None
+        balls = list(values)
+        if all(mask == full for mask in balls):
+            return distance
+    return None
+
+
+def _expand(n, w, ports):
+    """Каждая неориентированная пара выдаётся один раз, из меньшего слоя."""
+    return tuple(
+        (i * n + x, i * n + y)
+        for i in range(w)
+        for x, row in enumerate(ports)
+        for y in row
+        if i * n + y < n * w
+    )
+
+
+def _four_allowed(n, k, w, l):
+    """Диаметр прежнего нулевого старта при чётном L не меньше четырёх.
+
+    В construct_external сдвигается номер i+Wx на ±1,…,±L/2. До слоя
+    b=⌊W/2⌋ из нулевого надо не менее двух переходов, а при b>L — трёх.
+    За три перехода из номера x получаются лишь номера x и x−1, поскольку
+    суммарный сдвиг равен b или b−W. Если один из трёх шагов внутренний,
+    дополнительно возможны соседи x, соседи x со сдвигом −1 или соседи x−1.
+    В самом деле, при двух переходах через слой с номером больше b первый
+    переход уменьшает номер, а второй обхода через нуль уже не делает.
+    Поэтому максимум 3K+2 цели. Это оценка конкретного старта, не задачи Q.
+    """
+    return l % 2 == 0 and (w // 2 > l or n > 3 * k + 2)
+
+
+@lru_cache(maxsize=128)
+def _cyclic(n, k, w, l, h):
+    """Проверяет все орбиты, включая петли фактора с антиподным сдвигом."""
+    from . import rules
+
+    four = rules.segment_bound(n, k, w, l, n, 3) < n * (w - 1)
+    if four and not _four_allowed(n, k, w, l):
+        return None, 4
+    adj = [[x, (x + 1) % n, (x - 1) % n] for x in range(n)]
+    for x, y in h:
+        adj[x].append(y)
+        adj[y].append(x)
+    fallback = None
+    for goal, arcs in _orbits(n, k, w, l, adj, four):
+        ports = [[] for _ in range(n)]
+        for x, y, d in arcs:
+            ports[x].append(y + n * d)
+            if x != y or 2 * d != w:
+                ports[y].append(x + n * (w - d))
+        if any(len(row) != l or len(set(row)) != l for row in ports):
+            continue
+        limit = 4 if fallback is None and _four_allowed(n, k, w, l) else goal
+        d = _radius(n, w, adj, ports, limit)
+        if d is not None:
+            if d <= 3 or four:
+                return _expand(n, w, ports), d
+            fallback = ports
+    return _expand(n, w, fallback) if fallback is not None else None, 4
+
+
+def _small(n, k, w, l):
+    """Ограничение затрат пробного построения. Не является теоремой о границе."""
+    from . import voltage
+
+    return (
+        3 <= k < n - 1
+        and 2 <= l <= min(6, w - 2)
+        and w <= 12
+        and n <= 64
+        and not n * k % 2
+        and not n * w * l % 2
+        # У сохранённого подъёма уже есть согласованное основание диаметра два.
+        and not voltage.applies(n, k, w, l)
+    )
+
+
+@lru_cache(maxsize=128)
+def _base(n, k):
+    """Для совместного старта берём только доказанно оптимальное основание."""
+    from . import _native, rules
+
+    h = _native.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})
+    if h["diameter"] == rules.bound(n, k)[0]:
+        return tuple(_native.canon(n, 1, h["chords"]))
+    return None
+
+
 def candidate(n, k, w, l):
     """Выбирает оптимальное основание и переходы либо возвращает None."""
     minimum = _minimum(n, k, w, l)
-    if not minimum:
-        return None
-    if k == n - 1:
+    if minimum and k == n - 1:
         h = tuple((i, j) for i, j in combinations(range(n), 2) if 1 < j - i < n - 1)
         return h, _complete(n, w, l)
-    h, left, right = unequal_groups.bipartite(n, k)
-    if min(len(left), len(right)) < minimum:
-        return None
-    return h, tuple(_two_colors(n, w, l, left, right))
+    if minimum and (n, k, w, l) not in ((8, 5, 7, 5), (8, 6, 7, 5)):
+        h, left, right = unequal_groups.bipartite(n, k)
+        if min(len(left), len(right)) >= minimum:
+            return h, tuple(_two_colors(n, w, l, left, right))
+    if _small(n, k, w, l) and (h := _base(n, k)):
+        from . import rules
+
+        edges, goal = _cyclic(n, k, w, l, h)
+        # Ради четырёх шагов меняем основание только при доказанном запрете трёх.
+        if edges and (goal <= 3 or rules.bound(n, k, w, l, rules.bound(n, k)[0])[0] >= 4):
+            return h, edges
+    return None
 
 
 def construct(n, k, w, l, h):
     """Строит переходы на фиксированном проверенном основании H."""
     minimum = _minimum(n, k, w, l)
-    if not minimum:
-        return None
-    if k == n - 1:
+    if minimum and k == n - 1:
         return _complete(n, w, l)
-    parts = unequal_groups.split(n, k, h, minimum)
-    return tuple(_two_colors(n, w, l, *parts)) if parts else None
+    if minimum and (n, k, w, l) not in ((8, 5, 7, 5), (8, 6, 7, 5)):
+        parts = unequal_groups.split(n, k, h, minimum)
+        if parts:
+            return tuple(_two_colors(n, w, l, *parts))
+    if _small(n, k, w, l):
+        return _cyclic(n, k, w, l, tuple((x, y) for x, y in h))[0]
+    return None

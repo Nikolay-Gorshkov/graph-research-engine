@@ -1,9 +1,12 @@
-"""Парный замер GRE относительно 15a96db из двух чистых сборок CMake Release.
+"""Парный замер GRE из двух чистых сборок CMake Release.
 
 .venv/bin/python -B research/compare_speed.py --candidate HEAD --out build/speed
+.venv/bin/python -B research/compare_speed.py --suite dense --base 8471722 --out build/dense
 Для текущих правок есть --candidate worktree. Ключ --case можно повторять.
 При W>12 стандартный Grid не допускает старт Q. Входы остаются в construct.
 Отдельный --stress измеряет только внутренний API при W=64 вне Grid.
+В наборе dense измеряются только полные старты P+Q, включая один внутренний
+при W=16. После замера сверяются также байты GRE1, ключи и показатели.
 Таймаут ограничивает весь процесс, включая проверки.
 
 Единица сравнения — одна четвёрка N,K,W,L при фиксированном seed. В каждом
@@ -32,6 +35,7 @@ from pathlib import Path
 from time import perf_counter_ns, process_time_ns
 
 BASE = "15a96db0d342d5ef4089adf8e3c3457c0452eb5a"
+DENSE_BASE = "8471722a78a1f486447e2120170efe10a2db67b0"
 CFG = dict(engine="anneal", strategy="proof", batch=64, seed=20261229, steps=1000, joint=False)
 CASES = {
     "tiny": (6, 3, 3, 2),
@@ -54,6 +58,17 @@ CASES = {
     "dense": (144, 72, 5, 4),
     "stress": (26, 7, 64, 63),
 }
+DENSE_CASES = {
+    "complete16": (256, 255, 16, 1),
+    "matching12": (256, 254, 12, 1),
+    "half12": (256, 128, 12, 1),
+    "matching8": (128, 126, 8, 2),
+    "odd4": (255, 252, 4, 3),
+    "matching3": (128, 126, 3, 2),
+    "small3": (96, 94, 3, 2),
+    "control5": (24, 20, 5, 1),
+}
+ALL_CASES = CASES | DENSE_CASES
 TIMES = (
     "ns",
     "cpu_ns",
@@ -159,7 +174,7 @@ def direct(case, solver):
     )
 
 
-def start(case, solver, archive, audit, directory):
+def start(case, solver, archive, audit, directory, *, records=False):
     n, k, w, l = case
 
     def packet(db, layers, degree, parent=None):
@@ -188,6 +203,15 @@ def start(case, solver, archive, audit, directory):
         print("check", flush=True)
         final_p = archive.task(db, p["id"])
         audit.audit(db)
+        if records:
+            data = [
+                [tuple(row) for row in db.execute(query)]
+                for query in (
+                    "SELECT hex(h),d,hex(checksum),hex(key) FROM wheels ORDER BY id",
+                    "SELECT hex(e),d,hex(checksum),hex(key),stats FROM graphs ORDER BY id",
+                )
+            ]
+            stats["records"] = digest(json.dumps(data, separators=(",", ":")).encode())
     # Q иногда регистрирует лучшее основание. Исходный P сохраняем отдельно.
     status(p["lb"], p["ub"], p["proved"], True)
     status(final_p["lb"], final_p["ub"], final_p["proved"], True)
@@ -248,13 +272,13 @@ def worker(args):
     case, mode = tuple(args["case"]), args["mode"]
     if mode == "start":
         planner.validate_config(dict(CFG, stage="both", **dict(zip("nkwl", map(str, case), strict=True))))
-    elif mode == "internal" and case != CASES["stress"]:
+    elif mode == "internal" and case not in (CASES["stress"], DENSE_CASES["complete16"]):
         raise ValueError("Недопустимый вход стресс-теста")
     print("ready", flush=True)
     if mode == "construct":
         row = direct(case, solver)
     else:
-        row = start(case, solver, archive, audit, args["directory"])
+        row = start(case, solver, archive, audit, args["directory"], records=case in DENSE_CASES.values())
     print(json.dumps(row))
 
 
@@ -279,7 +303,7 @@ def trial(repo, identity, name, mode, timeout):
         PYTHONHASHSEED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1"
     )
     with tempfile.TemporaryDirectory() as tmp:
-        args = dict(identity, case=CASES[name], mode=mode, directory=tmp)
+        args = dict(identity, case=ALL_CASES[name], mode=mode, directory=tmp)
         try:
             run = subprocess.run(
                 [sys.executable, "-sPB", str(SCRIPT), "--worker"],
@@ -305,7 +329,10 @@ def schedule(names, rounds, stress=False):
     """Каждая пара исполняется подряд. При чётном числе повторов порядок сбалансирован."""
     for rep in range(1, rounds + 1):
         for index, name in enumerate(names):
-            modes = ("construct", "start") if CASES[name][2] <= 12 else ("construct",)
+            if name in DENSE_CASES:
+                modes = ("start",) if DENSE_CASES[name][2] <= 12 else ("internal",)
+            else:
+                modes = ("construct", "start") if CASES[name][2] <= 12 else ("construct",)
             for i, mode in enumerate(("internal",) if stress else modes):
                 order = ("base", "candidate") if (rep + index + i) % 2 else ("candidate", "base")
                 for pos, version in enumerate(order):
@@ -318,7 +345,8 @@ def stable(rows):
     for row in rows:
         if row["status"] == "TIMEOUT":
             return {"status": "TIMEOUT"}
-        if any(row.get(k) != first.get(k) for k in (*QUALITY, "p_seed", "q_seed", "p_graph", "graph")):
+        fields = (*QUALITY, "p_seed", "q_seed", "p_graph", "graph", "records")
+        if any(row.get(k) != first.get(k) for k in fields):
             raise ValueError("Сменился результат между повторами одной сборки")
     return first
 
@@ -331,7 +359,7 @@ def summarize(rows):
         if not samples[0] or len(samples[0]) != len(samples[1]):
             raise ValueError("Неполные пары замеров")
         a, b = [stable(group) for group in samples]
-        result = dict(name=name, mode=mode, **dict(zip("nkwl", CASES[name], strict=True)))
+        result = dict(name=name, mode=mode, **dict(zip("nkwl", ALL_CASES[name], strict=True)))
         for key, sample, first in zip(("base", "candidate"), samples, (a, b), strict=True):
             result[key] = first["status"]
             for field in QUALITY[1:]:
@@ -359,6 +387,8 @@ def summarize(rows):
                     result["p_ratio"] = result["base_p_ns"] / result["candidate_p_ns"]
                     result["q_ratio"] = result["base_q_ns"] / result["candidate_q_ns"]
                 result["same_graph"] = a["graph"] == b["graph"] and a.get("p_graph") == b.get("p_graph")
+                if "records" in a and "records" in b:
+                    result["same_records"] = a["records"] == b["records"]
         summary.append(result)
     return summary
 
@@ -374,21 +404,27 @@ def save(path, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--suite", choices=["default", "dense"], default="default")
+    parser.add_argument("--base", help="Ревизия Git, по умолчанию 15a96db или 8471722 для dense")
     parser.add_argument("--candidate", default="HEAD")
-    parser.add_argument("--case", action="append", choices=CASES)
+    parser.add_argument("--case", action="append", choices=ALL_CASES)
     parser.add_argument("--rounds", type=int, default=6)
     parser.add_argument("--stress", action="store_true")
     parser.add_argument("--timeout", type=float, default=10)
     args = parser.parse_args()
-    if args.rounds < 1 or args.timeout <= 0 or args.stress and args.case:
+    if args.rounds < 1 or args.timeout <= 0 or args.stress and (args.case or args.suite != "default"):
         parser.error("Нужны положительные интервалы и отдельный запуск --stress")
-    names = ["stress"] if args.stress else list(dict.fromkeys(args.case or CASES))
+    cases = DENSE_CASES if args.suite == "dense" else CASES
+    base = args.base or (DENSE_BASE if args.suite == "dense" else BASE)
+    names = ["stress"] if args.stress else list(dict.fromkeys(args.case or cases))
+    if not all(name in cases for name in names):
+        parser.error("Выбранный --case отсутствует в указанном наборе --suite")
     plan = list(schedule(names, args.rounds, args.stress))
     protocol = dict(interpreter=sys.executable, driver=digest(SCRIPT.read_bytes()))
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         builds = {
-            key: build(root / key, ref) for key, ref in [("base", BASE), ("candidate", args.candidate)]
+            key: build(root / key, ref) for key, ref in [("base", base), ("candidate", args.candidate)]
         }
         args.out.mkdir(parents=True, exist_ok=True)
         meta = dict(
@@ -398,11 +434,13 @@ def main():
             platform=platform.platform(),
             solver=CFG,
             builds=builds,
-            cases={name: CASES[name] for name in names},
+            cases={name: cases[name] for name in names},
             rounds=args.rounds,
             timeout=args.timeout,
             stress=args.stress,
         )
+        if args.suite != "default":
+            meta["suite"] = args.suite
         (args.out / "config.json").write_text(json.dumps(meta, indent=2) + "\n")
         rows = []
         for name, mode, rep, position, version in plan:
@@ -414,7 +452,7 @@ def main():
                     round=rep,
                     position=position,
                     version=version,
-                    **dict(zip("nkwl", CASES[name], strict=True)),
+                    **dict(zip("nkwl", cases[name], strict=True)),
                     **data,
                 )
             )

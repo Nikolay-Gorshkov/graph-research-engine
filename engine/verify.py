@@ -31,9 +31,9 @@ def _edges(raw, size):
     """
     result = set()
     for a, b in raw:
-        if type(a) is not int or type(b) is not int or a == b or min(a, b) < 0 or max(a, b) >= size:
+        if type(a) is not int or type(b) is not int or a == b or not (0 <= a < size and 0 <= b < size):
             raise ValueError("Петля или недопустимый номер")
-        edge = min(a, b), max(a, b)
+        edge = (a, b) if a < b else (b, a)
         if edge in result:
             raise ValueError("Кратное ребро")
         result.add(edge)
@@ -55,6 +55,35 @@ def rebuild(n, k, w, l, chords, external=(), full=None):
     @return Списки смежности восстановленного графа в виде множеств.
     """
     validate(n, k, w, l)
+    if n * w > 96:
+        # После проверки кратности и типов размеры списков дают обе квоты.
+        # Второй экземпляр всех внутренних рёбер для этого не требуется.
+        adj = [{(a - 1) % n, (a + 1) % n} for a in range(n)]
+        for a, b in chords:
+            if type(a) is not int or type(b) is not int or a == b or not (0 <= a < n and 0 <= b < n):
+                raise ValueError("Петля или недопустимый номер")
+            if b in adj[a]:
+                if abs(a - b) in (1, n - 1):
+                    raise ValueError("Ошибка в типе ребра")
+                raise ValueError("Кратное ребро")
+            adj[a].add(b)
+            adj[b].add(a)
+        if any(len(row) != k for row in adj):
+            raise ValueError("Нарушена квота вершины")
+        for offset in range(n, n * w, n):
+            adj.extend({offset + u for u in row} for row in adj[:n])
+        for a, b in _edges(external, n * w):
+            if a // n == b // n:
+                raise ValueError("Ошибка в типе ребра")
+            adj[a].add(b)
+            adj[b].add(a)
+        if any(len(row) != k + l for row in adj):
+            raise ValueError("Нарушена квота вершины")
+        if full is not None:
+            supplied = _edges(full, n * w)
+            if 2 * len(supplied) != n * w * (k + l) or any(b not in adj[a] for a, b in supplied):
+                raise ValueError("Граф не совпадает с восстановленными копиями")
+        return adj
     h = _edges(chords, n)
     e = _edges(external, n * w)
     cycle = {(i, i + 1) for i in range(n - 1)} | {(0, n - 1)}
@@ -165,7 +194,7 @@ def metrics(adj, advanced=False):
     return result
 
 
-def _compact(n, k, w, l, chords, external):
+def _compact(n, k, w, l, chords, external, *, separate=False):
     """Проверяет разметку и строит маски без множества всех рёбер цилиндра."""
     size = n * w
     bits = [1 << i for i in range(size)]
@@ -182,16 +211,20 @@ def _compact(n, k, w, l, chords, external):
             raise ValueError("Кратное ребро")
         masks[a] |= bits[b]
         masks[b] |= bits[a]
-        base[a].append(b)
-        base[b].append(a)
+        if not separate:
+            base[a].append(b)
+            base[b].append(a)
         length = delta if delta <= n - delta else n - delta
         lengths[length] = lengths.get(length, 0) + 1
-    if any(len(row) != k for row in base):
+    if any(row.bit_count() != k for row in masks):
         raise ValueError("Нарушена квота вершины")
     rows = [mask << offset for offset in range(0, size, n) for mask in masks]
-    links = base.copy()
-    for offset in range(n, size, n):
-        links.extend([offset + x for x in row] for row in base)
+    if separate:
+        links = [[] for _ in range(size)]
+    else:
+        links = base.copy()
+        for offset in range(n, size, n):
+            links.extend([offset + x for x in row] for row in base)
     for a, b in external:
         if type(a) is not int or type(b) is not int or a == b or not (0 <= a < size and 0 <= b < size):
             raise ValueError("Петля или недопустимый номер")
@@ -203,12 +236,42 @@ def _compact(n, k, w, l, chords, external):
         rows[b] |= bits[a]
         links[a].append(b)
         links[b].append(a)
-    if any(len(row) != k + l for row in links):
+    quota = l if separate else k + l
+    if any(len(row) != quota for row in links):
         raise ValueError("Нарушена квота вершины")
     return rows, links, lengths
 
 
-def _balls(rows, links):
+def _unions(rows, n):
+    """Строит общую для всех слоёв схему объединений замкнутых окрестностей.
+
+    Двоичное деление по старшему различающемуся разряду номеров вершин
+    даёт два непустых непересекающихся подмножества. Один и тот же набор
+    вершин вычисляется один раз. В частности, у полного H достаточно
+    n−1 объединений на слой, у H без паросочетания достаточно O(n log n).
+    """
+    operations = []
+    known = {}
+
+    def index(mask):
+        hi = mask.bit_length() - 1
+        lo = (mask & -mask).bit_length() - 1
+        if lo == hi:
+            return hi
+        if mask not in known:
+            width = 1 << ((hi ^ lo).bit_length() - 1)
+            split = hi & -width
+            left = mask & ((1 << split) - 1)
+            operations.append((index(left), index(mask ^ left)))
+            known[mask] = n + len(operations) - 1
+        return known[mask]
+
+    layer = (1 << n) - 1
+    roots = [index((rows[i] & layer) | (1 << i)) for i in range(n)]
+    return operations, roots
+
+
+def _balls(rows, links, layer=0):
     """Вычисляет все замкнутые шары B_t(x) объединением B_{t−1}(y), y∼x.
 
     Разность соседних шаров даёт точное расстояние. Для больших диаметров
@@ -217,7 +280,9 @@ def _balls(rows, links):
     size = len(rows)
     full = (1 << size) - 1
     reached = [r | (1 << i) for i, r in enumerate(rows)]
-    hist = {1: sum(map(len, links)) // 2}
+    hist = {1: sum(map(int.bit_count, rows)) // 2}
+    if layer:
+        operations, roots = _unions(rows, layer)
     diameter = 1
     radius = size
     witness = [0, rows[0].bit_length() - 1]
@@ -230,9 +295,15 @@ def _balls(rows, links):
             radius = diameter - 1
         count = 0
         for i, seen in enumerate(previous):
+            if layer and i % layer == 0:
+                # Входами схемы служат шары предыдущего радиуса. В них уже
+                # могут присутствовать вершины из любых других слоёв.
+                local = previous[i : i + layer]
+                for a, b in operations:
+                    local.append(local[a] | local[b])
             if seen == full:
                 continue
-            ball = seen
+            ball = local[roots[i % layer]] if layer else seen
             for v in links[i]:
                 ball |= previous[v]
                 if ball == full:
@@ -278,6 +349,40 @@ def _balls(rows, links):
     )
 
 
+def _dense(size, degree, *, rows=None, adj=None):
+    """В проверенном регулярном графе степени ≥ size/2 несмежные вершины
+    имеют общего соседа, поскольку два множества соседей лежат в size−2
+    позициях. Эксцентриситет всех вершин равен одному и тому же диаметру.
+    """
+    pairs = comb(size, 2)
+    edges = size * degree // 2
+    diameter = 1 if edges == pairs else 2
+    if rows is not None:
+        # Та же последняя вершина в порядке битовых масок, что и у _balls.
+        far = rows[0] if diameter == 1 else ((1 << size) - 1) ^ (rows[0] | 1)
+        end = far.bit_length() - 1
+    else:
+        # При малом порядке metrics выбирает последнюю вершину в очереди
+        # обхода из 0. Повторяем только порядок добавления первых двух слоёв.
+        seen = adj[0] | {0}
+        end = list(adj[0])[-1]
+        for u in adj[0]:
+            if len(seen) == size:
+                break
+            for v in adj[u]:
+                if v not in seen:
+                    seen.add(v)
+                    end = v
+    return dict(
+        diameter=diameter,
+        radius=diameter,
+        pair=[0, end],
+        diametral=edges if diameter == 1 else pairs - edges,
+        distances={1: edges} if diameter == 1 else {1: edges, 2: pairs - edges},
+        average=(2 * pairs - edges) / pairs,
+    )
+
+
 def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=False):
     """Восстанавливает граф, пересчитывает диаметр и распределение длин хорд.
 
@@ -292,13 +397,15 @@ def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=Fa
     @param advanced Вычислить дополнительные показатели расстояний и симметрии.
     """
     validate(n, k, w, l)
+    dense = not advanced and 2 * (k + l) >= n * w
     if not advanced and full is None and 96 < n * w <= 4096:
-        rows, links, lengths = _compact(n, k, w, l, chords, external)
-        out = _balls(rows, links)
+        separate = dense or (w > 1 and n <= 512 and k >= 32 and 3 * k >= n and l < k)
+        rows, links, lengths = _compact(n, k, w, l, chords, external, separate=separate)
+        out = _dense(n * w, k + l, rows=rows) if dense else _balls(rows, links, n if separate else 0)
     else:
         chords = tuple(chords)
         adj = rebuild(n, k, w, l, chords, external, full)
-        out = metrics(adj, advanced)
+        out = _dense(n * w, k + l, adj=adj) if dense and n * w <= 96 else metrics(adj, advanced)
         lengths = dict(Counter(min(abs(i - j), n - abs(i - j)) for i, j in chords))
     if expected is not None and out["diameter"] != expected:
         raise ValueError(f"Диаметр {out['diameter']} вместо {expected}")

@@ -274,19 +274,42 @@ def pack(n, k, w, l, edges, *, compress=True):
     t, f = sizes(n, k, w, l)
     if f < 0 or t < f or len(edges) != f:
         raise ValueError("Число рёбер не соответствует параметрам")
-    ids = list(indices(n, w, pairs(edges)))  # Полуинтервалы offsets сохраняют порядок пар.
-    if len(set(ids)) != f:
-        raise ValueError("Повтор ребра")
     flip = 2 * f > t
-    if flip:
+    if w == 1 and f >= 256 and 8 * f >= t:
+        # Номера допустимых хорд идут подряд внутри строки. Отметки
+        # одновременно проверяют уникальность и упорядочивают дополнение.
+        used = bytearray(t)
+        off = offsets(n, 1)
+        for a, b in edges:
+            if a > b:
+                a, b = b, a
+            if not (0 <= a and a + 2 <= b < n and (a or b != n - 1)):
+                raise ValueError("Пара вне разрешённого множества")
+            used[off[a] + b - a - 2] = 1
+        if used.count(1) != f:
+            raise ValueError("Повтор ребра")
+        ids = [i for i, bit in enumerate(used) if bit != flip]
+    else:
+        # Полуинтервалы offsets сохраняют порядок пар. Сортируем только
+        # их номера, не создавая промежуточного кортежа отсортированных рёбер.
+        ids = list(indices(n, w, ((a, b) if a <= b else (b, a) for a, b in edges)))
         used = set(ids)
-        ids = [i for i in range(t) if i not in used]
+        if len(used) != f:
+            raise ValueError("Повтор ребра")
+        ids = [i for i in range(t) if i not in used] if flip else sorted(ids)
+    return _pack_ids(n, w, t, ids, flip, compress)
+
+
+def _pack_ids(n, w, t, ids, flip, compress):
+    """Выбирает прежнее представление GRE1 по упорядоченным проверенным индексам."""
     r = len(ids)
     if not r:
         typ, payload = 0, b""
     else:
         width = max(1, ((t - 1).bit_length() + 7) // 8)
-        choices = [(1, b"".join(x.to_bytes(width, "big") for x in ids))]
+        choices = []
+        if (t + 7) // 8 >= r * width:
+            choices.append((1, b"".join(x.to_bytes(width, "big") for x in ids)))
         if r <= 256:
             choices.append((2, _raw(colex(ids))))
         if t <= (r * width + 1) * 8:
@@ -350,6 +373,10 @@ def _unpack(n, k, w, l, buf, *, legacy=False):
     r = t - f if flip else f
     typ = buf[2] & 63
     payload = buf[3:]
+    # Каноническая запись типа 2 никогда не содержит более 256 индексов.
+    # Отбрасываем заведомо неверный заголовок до вычисления больших сочетаний.
+    if not legacy and typ == 2 and r > 256:
+        raise ValueError("Ненормальная форма GRE1")
     if buf[2] & 64:
         size = zstd.frame_content_size(payload)
         if not 0 < size <= max(128, 8 * t):
@@ -390,14 +417,32 @@ def _unpack(n, k, w, l, buf, *, legacy=False):
         raise ValueError("Неверная мощность набора")
     if any(i < 0 or i >= t for i in ids):
         raise ValueError("Недопустимый индекс ребра")
+    # Индексы уже отсортированы, уникальны и имеют правильную мощность.
+    # Поэтому перевод в пары и обратно тождественен. Проверяем выбор
+    # дополнения и канонические байты до распаковки самих пар.
+    if not legacy and (
+        flip != (2 * f > t)
+        or _pack_ids(n, w, t, ids, flip, False) != buf[:2] + bytes([buf[2] & ~64]) + payload
+    ):
+        raise ValueError("Ненормальная форма GRE1")
     if flip:
         omit = set(ids)
         ids = [i for i in range(t) if i not in omit]
-    edges = tuple(from_indices(n, w, ids))
-    # Сравнение нормальной формы до Zstandard устойчиво к обновлению библиотеки.
-    if not legacy and pack(n, k, w, l, edges, compress=False) != buf[:2] + bytes([buf[2] & ~64]) + payload:
-        raise ValueError("Ненормальная форма GRE1")
-    return edges
+    if w == 1 and len(ids) >= 256 and 8 * len(ids) >= t:
+        off = offsets(n, 1)
+        a = 0
+        edges = []
+        for i in ids:
+            while off[a + 1] <= i:
+                a += 1
+            edges.append((a, a + 2 + i - off[a]))
+        return tuple(edges)
+    return tuple(from_indices(n, w, ids))
+
+
+# Ключ содержит все байты записи. Храним не более двух неизменяемых
+# колёс штатного размера, не кешируя ошибки, статус или данные реестра.
+_wheel = lru_cache(maxsize=2, typed=True)(_unpack)
 
 
 def unpack(n, k, w, l, buf, *, legacy=False):
@@ -412,6 +457,16 @@ def unpack(n, k, w, l, buf, *, legacy=False):
     @return Упорядоченные пары концов добавленных рёбер.
     """
     try:
+        if (
+            legacy is False
+            and type(buf) is bytes
+            and len(buf) <= 65536
+            and type(n) is type(k) is type(w) is type(l) is int
+            and w == 1
+            and 4 <= n <= 256
+            and n * (k - 2) > 512
+        ):
+            return _wheel(n, k, w, l, buf)
         return _unpack(n, k, w, l, buf, legacy=legacy)
     except (zstd.ZstdError, IndexError, OverflowError, TypeError) as error:
         raise ValueError("Повреждён код GRE1") from error

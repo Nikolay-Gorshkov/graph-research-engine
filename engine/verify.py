@@ -165,6 +165,119 @@ def metrics(adj, advanced=False):
     return result
 
 
+def _compact(n, k, w, l, chords, external):
+    """Проверяет разметку и строит маски без множества всех рёбер цилиндра."""
+    size = n * w
+    bits = [1 << i for i in range(size)]
+    base = [[(i - 1) % n, (i + 1) % n] for i in range(n)]
+    masks = [bits[a] | bits[b] for a, b in base]
+    lengths = {}
+    for a, b in chords:
+        if type(a) is not int or type(b) is not int or a == b or not (0 <= a < n and 0 <= b < n):
+            raise ValueError("Петля или недопустимый номер")
+        delta = abs(a - b)
+        if masks[a] & bits[b]:
+            if delta == 1 or delta == n - 1:
+                raise ValueError("Ошибка в типе ребра")
+            raise ValueError("Кратное ребро")
+        masks[a] |= bits[b]
+        masks[b] |= bits[a]
+        base[a].append(b)
+        base[b].append(a)
+        length = delta if delta <= n - delta else n - delta
+        lengths[length] = lengths.get(length, 0) + 1
+    if any(len(row) != k for row in base):
+        raise ValueError("Нарушена квота вершины")
+    rows = [mask << offset for offset in range(0, size, n) for mask in masks]
+    links = base.copy()
+    for offset in range(n, size, n):
+        links.extend([offset + x for x in row] for row in base)
+    for a, b in external:
+        if type(a) is not int or type(b) is not int or a == b or not (0 <= a < size and 0 <= b < size):
+            raise ValueError("Петля или недопустимый номер")
+        if a // n == b // n:
+            raise ValueError("Ошибка в типе ребра")
+        if rows[a] & bits[b]:
+            raise ValueError("Кратное ребро")
+        rows[a] |= bits[b]
+        rows[b] |= bits[a]
+        links[a].append(b)
+        links[b].append(a)
+    if any(len(row) != k + l for row in links):
+        raise ValueError("Нарушена квота вершины")
+    return rows, links, lengths
+
+
+def _balls(rows, links):
+    """Вычисляет все замкнутые шары B_t(x) объединением B_{t−1}(y), y∼x.
+
+    Разность соседних шаров даёт точное расстояние. Для больших диаметров
+    после шести шагов продолжаем поиск только по очередному фронту.
+    """
+    size = len(rows)
+    full = (1 << size) - 1
+    reached = [r | (1 << i) for i, r in enumerate(rows)]
+    hist = {1: sum(map(len, links)) // 2}
+    diameter = 1
+    radius = size
+    witness = [0, rows[0].bit_length() - 1]
+    previous = reached
+    while diameter < 6 and not all(row == full for row in reached):
+        previous = reached
+        reached = previous.copy()
+        diameter += 1
+        if radius == size and full in previous:
+            radius = diameter - 1
+        count = 0
+        for i, seen in enumerate(previous):
+            if seen == full:
+                continue
+            ball = seen
+            for v in links[i]:
+                ball |= previous[v]
+                if ball == full:
+                    break
+            if ball == seen:
+                raise ValueError("Несвязный граф")
+            new = ball ^ seen
+            if count == 0:
+                witness = [i, new.bit_length() - 1]
+            count += new.bit_count()
+            reached[i] = ball
+        hist[diameter] = count // 2
+    if radius == size and full in reached:
+        radius = diameter
+    for i, seen in enumerate(reached):
+        if seen == full:
+            continue
+        front = seen ^ previous[i]
+        level = 6
+        while seen != full:
+            ball = seen
+            while front and ball != full:
+                top = front.bit_length() - 1
+                front ^= 1 << top
+                ball |= rows[top]
+            if ball == seen:
+                raise ValueError("Несвязный граф")
+            front = ball ^ seen
+            seen = ball
+            level += 1
+            hist[level] = hist.get(level, 0) + (front >> (i + 1)).bit_count()
+        if level > diameter:
+            diameter = level
+            witness = [i, front.bit_length() - 1]
+        radius = min(radius, level)
+    return dict(
+        diameter=diameter,
+        radius=radius,
+        pair=witness,
+        diametral=hist[diameter],
+        distances=hist,
+        average=sum(x * y for x, y in hist.items()) / comb(size, 2),
+    )
+
+
 def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=False):
     """Восстанавливает граф, пересчитывает диаметр и распределение длин хорд.
 
@@ -178,11 +291,18 @@ def check(n, k, w, l, chords, external=(), expected=None, full=None, advanced=Fa
     @param full Полное множество рёбер для сверки с восстановленным графом.
     @param advanced Вычислить дополнительные показатели расстояний и симметрии.
     """
-    adj = rebuild(n, k, w, l, chords, external, full)
-    out = metrics(adj, advanced)
+    validate(n, k, w, l)
+    if not advanced and full is None and 96 < n * w <= 4096:
+        rows, links, lengths = _compact(n, k, w, l, chords, external)
+        out = _balls(rows, links)
+    else:
+        chords = tuple(chords)
+        adj = rebuild(n, k, w, l, chords, external, full)
+        out = metrics(adj, advanced)
+        lengths = dict(Counter(min(abs(i - j), n - abs(i - j)) for i, j in chords))
     if expected is not None and out["diameter"] != expected:
         raise ValueError(f"Диаметр {out['diameter']} вместо {expected}")
-    out["chord_lengths"] = dict(Counter(min(abs(i - j), n - abs(i - j)) for i, j in chords))
+    out["chord_lengths"] = lengths
     return out
 
 

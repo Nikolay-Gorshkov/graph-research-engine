@@ -13,7 +13,7 @@ def pairs(edges):
 
     @param edges Неориентированные рёбра в нумерации с нуля.
     """
-    return tuple(sorted((min(a, b), max(a, b)) for a, b in edges))
+    return tuple(sorted((a, b) if a <= b else (b, a) for a, b in edges))
 
 
 def ring(n):

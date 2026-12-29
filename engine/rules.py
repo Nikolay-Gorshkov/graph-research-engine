@@ -283,8 +283,8 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
             counts[y] += 1
         p = max(counts)
         if not p:
-            sets = [row | {i} for i, row in enumerate(adj)]
-            mu = min(len(row & sets[j]) for i, row in enumerate(sets) for j in range(i))
+            sets = [sum(1 << x for x in row) | (1 << i) for i, row in enumerate(adj)]
+            mu = min((row & sets[j]).bit_count() for i, row in enumerate(sets) for j in range(i))
     if p > l * (l - 1):
         use("far", 3, p=p)
     returns = max((w - 1) * q * q + r * (2 * q + 1), l + p)

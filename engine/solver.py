@@ -50,6 +50,11 @@ def canonical(n, w, h, e):
     h = tuple(core.canon(n, 1, raw))
     if w == 1:
         return h, ()
+    return h, tuple(core.canon(n, w, _translate(n, raw, h, e)))
+
+
+def _translate(n, raw, h, e):
+    """Переносит рёбра без перебора перестановок слоёв до верификации."""
     if raw != h:
         pi = dihedral.mapping(n, raw, h)
 
@@ -58,7 +63,7 @@ def canonical(n, w, h, e):
             return a // n * n + pi[a % n]
 
         e = [(apply(a), apply(b)) for a, b in e]
-    return h, tuple(core.canon(n, w, e))
+    return e
 
 
 def verified(n, k, w, l, h, e, d=None):
@@ -95,7 +100,7 @@ def _construction_parent(db, sid, p, q, special):
     else:
         h = special[0]
     witness = verified(n, k, 1, 0, h, (), 2)
-    ref = dbs.remember(db, n, k, witness[0], 2)
+    ref = dbs._remember_verified(db, n, k, witness[0], 2)
     if not one(db, "SELECT 1 FROM graphs WHERE task=? AND wheel=?", p["id"], ref):
         dbs.publish(db, sid, p, [witness], "Конструкция", 0, {})
     return dbs.ensure(db, sid, n, k, w, q["l"], ref, q["id"])
@@ -558,10 +563,10 @@ def _fixed_edges(n, w, h, candidate):
     if candidate is None:
         return None
     chords, edges = candidate
-    if pairs(h) == pairs(chords):
-        return edges
-    base, edges = canonical(n, w, chords, edges)
-    return edges if base == pairs(h) else None
+    target, raw = pairs(h), pairs(chords)
+    if target != raw and tuple(core.canon(n, 1, raw)) != target:
+        return None
+    return _translate(n, raw, target, edges)
 
 
 def _prism_edges(n, k, l, h):
@@ -601,10 +606,7 @@ def _three_edges(n, k, h, cap, w=3, l=2):
     example, _ = _three_choice(n, k)
     if example is None:
         return None
-    if pairs(h) == example[0]:
-        return example[1]
-    base, edges = canonical(n, 3, *example)
-    if base == pairs(h):
+    if (edges := _fixed_edges(n, 3, h, example)) is not None:
         return edges
     if n <= 40 and n <= 2 * k + 1:
         adj = rebuild(n, k, 1, 0, h)
@@ -621,12 +623,8 @@ def _block_edges(n, k, w, h):
     if layer_pairs.applies(n, k, w, 1):
         return layer_pairs.construct(n, w, h)
     special, _ = _selected(n, k, w)
-    if special:
-        if pairs(special[0]) == pairs(h):
-            return special[1]
-        base, edges = canonical(n, w, *special)
-        if base == pairs(h):
-            return edges
+    if (edges := _fixed_edges(n, w, h, special)) is not None:
+        return edges
     if n == 2 * w - 1 and k == n - 3:
         return layer_odd.fallback(n, w, h)
     return layer_blocks.construct(n, k, w, h)

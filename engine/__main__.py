@@ -90,6 +90,12 @@ def parse():
     )
     commands.add_parser("backup", help="Сохранить копию реестра").add_argument("dest", type=Path)
     commands.add_parser("rules", help="Реестр правил")
+    c = commands.add_parser(
+        "construct", help="Построить и проверить один цилиндр без записи в базу, NW≤4096"
+    )
+    for key in "nkwl":
+        c.add_argument(key, type=int)
+    c.add_argument("--edges", action="store_true", help="Добавить хорды и внешние рёбра в JSON")
     c = commands.add_parser("rings", help="Точные минимумы по трём семействам кубических графов")
     c.add_argument("n", type=int, help="Чётный порядок от шести")
     c.add_argument("--chords", choices=("cr", "haar", "htg"), help="Вывести также хорды одного колеса")
@@ -203,6 +209,10 @@ def main():
     cmd = a.command
     if cmd in ("run", "resume"):
         return run(a)
+    if cmd == "construct":
+        from . import solver
+
+        return output(solver.construct(a.n, a.k, a.w, a.l, include_edges=a.edges))
     if cmd in ("rings", "htg", "polyhex"):
         from research import ring_gap
 

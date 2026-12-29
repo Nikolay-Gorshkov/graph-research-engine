@@ -18,6 +18,13 @@
 позиция имеет одного входящего партнёра, каждая чётная одного исходящего.
 Оставшиеся r−1 соседей дают длины 2,...,(r+1)/2. Нумерацию основания
 меняем только для вычисления паросочетаний, сами хорды не затрагиваем.
+
+При чётном W>12 и q=r=1 вместо пар антиподов используем цикл слоёв.
+Из чётного слоя отправляем чётные позиции в следующий слой, нечётные
+в предыдущий, применяя сдвиг +1. Каждый нечётный слой получает два
+дополняющих множества образов, в том числе при нечётном N. Обратное
+направление исходной инволюции совпадает с прямым, поэтому повторов
+нет. Цикл устраняет независимые перестановки пар слоёв при канонизации.
 """
 
 from itertools import combinations
@@ -59,6 +66,7 @@ def expand(n, w, l, edges):
     shifts = [base] + [s for s in range(n) if s not in (base, 1)] + [1]
     complete = shifts[:q]
     half = w % 2 and r % 2
+    split = w > 12 and w % 2 == 0 and q == r == 1
     result = []
 
     def add(a, b, shift, stride=1):
@@ -72,9 +80,17 @@ def expand(n, w, l, edges):
     for a, b in combinations(range(w), 2):
         for shift in complete:
             add(a, b, shift)
+        if split:
+            continue
         d = min(b - a, w - b + a)
         if half and d == 1:
             add(a, b, 1, 2)
         elif d <= r // 2 + half or (r % 2 and 2 * d == w):
             add(a, b, 1)
+    if split:
+        for a in range(0, w, 2):
+            for i, x in enumerate(source):
+                b = (a + 1 - 2 * (i % 2)) % w
+                u, v = a * n + x, b * n + target[(i + 1) % n]
+                result.append((min(u, v), max(u, v)))
     return tuple(result)

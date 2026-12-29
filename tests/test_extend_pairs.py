@@ -6,7 +6,7 @@ from itertools import combinations
 import networkx as nx
 import pytest
 
-from engine import three_dense, three_layers, three_odd
+from engine import solver, three_dense, three_layers, three_odd
 from engine.codec import all_edges
 from engine.extend_pairs import expand
 from engine.flip_pairs import edges
@@ -51,6 +51,31 @@ def test_diameter(candidate, n, k):
             if n * w * l % 2 == 0:
                 result = expand(n, w, l, seed)
                 assert nx.diameter(nx.Graph(all_edges(n, w, h, result))) == 2
+
+
+@pytest.mark.parametrize("candidate,n,k", [(three_layers.candidate, 18, 8), (three_odd.candidate, 17, 8)])
+def test_extra_cycle(candidate, n, k):
+    """Проверяет разбиение при N любой чётности и канонизацию для W=L=24."""
+    w = 24
+    h, seed = candidate(n, k)
+    result = expand(n, w, w, seed)
+    extra = set(result) - set(expand(n, w, w - 1, seed))
+    assert len(extra) == n * w // 2
+    assert Counter(x for pair in extra for x in pair) == dict.fromkeys(range(n * w), 1)
+    assert all(0 <= u // n < v // n < w and v // n - u // n in (1, w - 1) for u, v in extra)
+    assert nx.diameter(nx.Graph(all_edges(n, w, h, result))) == 2
+    assert solver.verified(n, k, w, w, h, result, 2)[2] == 2
+
+
+@pytest.mark.parametrize("w,q", [(12, 1), (14, 2)])
+def test_antipodes_unchanged(w, q):
+    """Прежняя схема сохраняется при W≤12 и при нескольких полных сдвигах."""
+    n = 8
+    l = q * (w - 1)
+    _, seed = three_layers.candidate(n, 3)
+    extra = set(expand(n, w, l + 1, seed)) - set(expand(n, w, l, seed))
+    assert len(extra) == n * w // 2
+    assert all(v // n - u // n == w // 2 for u, v in extra)
 
 
 def test_invalid_input():

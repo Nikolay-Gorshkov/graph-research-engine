@@ -516,6 +516,31 @@ def lower(db, t, cap=None):
     return lb, cert
 
 
+@lru_cache(maxsize=32)
+def _static_lower(n, k, w, l, cap, h):
+    """Кэшируем только число для неизменного H, без состояния конкретного реестра."""
+    return bound(n, k, w, l, cap, h)[0]
+
+
+@journal.atomic
+def recheck_fixed(db, sid, t):
+    """Повторно применяет новые правила к ранее опубликованной R без нового пакета."""
+    t.update(task(db, t["id"]))
+    if t["kind"] != "R" or t["proved"] or not t["ub"]:
+        return
+    h, cap = wheel(db, t["ref"])
+    if _static_lower(t["n"], t["k"], t["w"], t["l"], cap, h) <= t["lb"]:
+        return
+    lb, cert = lower(db, t)
+    if lb > t["ub"]:
+        raise ValueError("Противоречие между границей и проверенным примером")
+    if lb > t["lb"]:
+        reason = "Пример достигает нижней границы" if lb == t["ub"] else "Поиск продолжается"
+        _update(db, sid, t, "Повторная проверка границы", lb=lb, cert=js(cert), reason=reason)
+        if t["parent"]:
+            refresh(db, sid, dict(id=t["parent"]))
+
+
 @journal.atomic
 def refresh(db, sid, q, method="По родителям", elapsed=0, stats=None):
     """Заново вычисляет итог Q по актуальному состоянию реестра. Из входной строки берёт только номер.

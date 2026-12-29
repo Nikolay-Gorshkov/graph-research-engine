@@ -174,6 +174,55 @@ def _selected(n, k, w, l=1):
     return special, 3
 
 
+def construct(n, k, w, l, *, include_edges=False):
+    """Строит один свидетель без канонизации, реестра, отжига и вывода о полноте."""
+    from . import rules
+    from .extend_pairs import expand as extend_layers
+    from .verify import validate
+
+    validate(n, k, w, l)
+    if w < 2 or n * w > 4096:
+        raise ValueError("Для построения цилиндра нужны W≥2 и NW≤4096")
+    record = dict(n=n, k=k, w=w, l=l)
+    if w == 2 and n <= 2 * k + 1 and k < n - 1:
+        example = prism.candidate(n, k, l)
+    else:
+        example, _ = _selected(n, k, w, l)
+    if example is not None:
+        h, e = example
+        if _pair_family(n, k, w, l) and (w, l) != (3, 2):
+            e = extend_layers(n, w, l, e)
+    elif l >= w - 1:
+        # Даже при запрете диаметра два достаточно произвольных биекций
+        # между слоями для достижения трёх на оптимальном основании.
+        h = core.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})["chords"]
+        if w == 2:
+            e = tuple((i, n + (i + s) % n) for i in range(n) for s in range(l))
+        else:
+            perm = range(n) if n % 2 else [i ^ 1 for i in range(n)]
+            e = extend_layers(n, w, l, flip_pairs.edges(n, perm))
+    else:
+        return dict(record, status="unknown", proved=False)
+    cap = check(n, k, 1, 0, h)["diameter"]
+    d = check(n, k, w, l, h, e)["diameter"]
+    lb, cert = rules.bound(n, k, w, l, cap)
+    parent = rules.bound(n, k)[0]
+    if lb > d or parent > cap:
+        raise ValueError("Противоречие между границей и проверенным примером")
+    record.update(
+        status="verified",
+        base_diameter=cap,
+        base_proved=parent == cap,
+        diameter=d,
+        lower_bound=lb,
+        proved=lb == d and parent == cap,
+        certificate=cert,
+    )
+    if include_edges:
+        record.update(chords=h, external=e)
+    return record
+
+
 def parent_task(db, sid, q, catalog):
     """Выбирает или регистрирует ветвь R для одного из лучших оснований задачи Q.
 
@@ -305,6 +354,12 @@ def prepare(db, sid, t, cfg, ms):
     catalog = cfg["strategy"] == "catalog"
     if t["kind"] == "Q":
         q = t
+        if q["ub"] and not q["proved"]:
+            cap = task(db, q["parent"])["ub"]
+            if dbs._static_lower(q["n"], q["k"], q["w"], q["l"], cap, None) > q["lb"]:
+                dbs.refresh(db, sid, q)
+                if q["proved"] and not catalog:
+                    return
         # Для Q в режиме доказательства сначала исключаем меньший порог
         # на надмножестве всех H с D1 ≤ текущей верхней границе P.
         if (
@@ -332,6 +387,10 @@ def prepare(db, sid, t, cfg, ms):
         t = parent_task(db, sid, q, catalog)
         if not t:
             dbs.refresh(db, sid, q)
+            return
+    if t["kind"] == "R" and t["ub"] and not t["proved"]:
+        dbs.recheck_fixed(db, sid, t)
+        if t["proved"] and not catalog:
             return
     n, k, w, l = (t[x] for x in "nkwl")
     h, cap = wheel(db, t["ref"]) if t["ref"] else ((), 0)

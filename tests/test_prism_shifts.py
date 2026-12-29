@@ -67,35 +67,28 @@ def test_extend_noninvertible():
         assert Counter(i for pair in e for i in pair) == dict.fromkeys(range(32), l)
 
 
-@pytest.mark.parametrize("sign", (-1, 1))
-def test_odd_square(sign):
-    for b in range(3, 23):
-        n = 4 * b * b + sign
-        k = b * b + (b + 2 if sign > 0 else 3 * b)
-        if n <= 2 * k + 1:
-            continue
-        steps, t, shifts = prism_shifts._square(n, k)
-        s = {0, *steps, *(n - i for i in steps)}
-        assert len(s) == k + 1 and 1 in s
-        assert len({(i + j) % n for i in s for j in s}) == n
-        reach = s | {i * t % n for i in s}
-        assert len({(i + j) % n for i in reach for j in shifts}) == n
-        if b <= 9:
+def test_sums_boundary():
+    for k in range(4, 38, 2):
+        for n in (4 * k - 7, 4 * k - 5):
+            if n <= 2 * k + 1:
+                continue
+            assert prism_shifts._width(n, k, 2) == 2
             check(n, k, 2)
+            assert 4 * (k - 2) < n
+    assert prism_shifts.applies(1937, 486, 2, 2)
 
 
-@pytest.mark.parametrize(("k", "l"), [(314, 3), (180, 5), (180, 6), (156, 7)])
-def test_grid(k, l):
-    n = 36**2 - 1
-    steps, t, shifts = prism_shifts._grid(n, k, l)
-    assert t == 36 and 1 in steps
-    s = {0, *steps, *(n - i for i in steps)}
-    assert len({(i + j) % n for i in s for j in s}) == n
-    reach = s | {i * t % n for i in s}
-    assert len({(i + j) % n for i in reach for j in shifts}) == n
-    if l == 6:
-        assert len(shifts) < l
-        check(n, k, l)
+@pytest.mark.parametrize(
+    ("n", "k", "l"),
+    [(11, 4, 2), (25, 8, 2), (65, 12, 4), (97, 14, 7), (101, 16, 11), (1295, 114, 6)],
+)
+def test_sums(n, k, l):
+    assert prism_shifts._width(n, k, l)
+    check(n, k, l)
+    if n < 128:
+        h, e = prism_shifts.candidate(n, k, l)
+        verify.check(n, k, 1, 0, h, expected=2)
+        verify.check(n, k, 2, l, h, e, expected=2)
 
 
 def test_outside():

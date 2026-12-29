@@ -53,3 +53,23 @@ def test_polyhex(monkeypatch, capsys, tmp_path):
     assert (data["wiener"], data["mean_distance"], data["ball"], data["sphere"]) == (21384, "162/29", 10, 6)
     with pytest.raises(ValueError, match="Радиус"):
         _run(monkeypatch, capsys, tmp_path, "polyhex", 11, 4, 1, "--sphere", -1)
+
+
+@pytest.mark.parametrize(
+    ("point", "expected"),
+    [
+        ((13, 4, 25, 24), 2),
+        ((27, 24, 36, 1), 4),
+        ((18, 8, 24, 24), 2),
+        ((74, 19, 2, 2), 2),
+        ((12, 4, 5, 4), 3),
+        ((16, 5, 6, 2), 3),
+        ((6, 5, 2, 6), 1),
+        ((17, 6, 6, 5), 3),
+    ],
+)
+def test_verified_construction(monkeypatch, capsys, tmp_path, point, expected):
+    record = _run(monkeypatch, capsys, tmp_path, "construct", *point, "--edges")
+    assert record["proved"] and record["base_proved"]
+    assert verify.verify_record(record)["diameter"] == expected
+    assert record["lower_bound"] == expected

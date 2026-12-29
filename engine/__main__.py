@@ -96,6 +96,7 @@ def parse():
     for key in "nkwl":
         c.add_argument(key, type=int)
     c.add_argument("--edges", action="store_true", help="Добавить хорды и внешние рёбра в JSON")
+    c.add_argument("--bipartite", action="store_true", help="Зафиксировать H=K_{K,K} при N=2K и решить R")
     c = commands.add_parser("rings", help="Точные минимумы по трём семействам кубических графов")
     c.add_argument("n", type=int, help="Чётный порядок от шести")
     c.add_argument("--chords", choices=("cr", "haar", "htg"), help="Вывести также хорды одного колеса")
@@ -212,7 +213,9 @@ def main():
     if cmd == "construct":
         from . import solver
 
-        return output(solver.construct(a.n, a.k, a.w, a.l, include_edges=a.edges))
+        return output(
+            solver.construct(a.n, a.k, a.w, a.l, include_edges=a.edges, fixed_bipartite=a.bipartite)
+        )
     if cmd in ("rings", "htg", "polyhex"):
         from research import ring_gap
 

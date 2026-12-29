@@ -1,6 +1,15 @@
 """Воспроизводимые целочисленные границы. В сертификате всегда указана область."""
 
-from . import color_obstruction, flip_pairs, layer_design, multipartite, prism, support_bound, tight_layers
+from . import (
+    bipartite,
+    color_obstruction,
+    flip_pairs,
+    layer_design,
+    multipartite,
+    prism,
+    support_bound,
+    tight_layers,
+)
 from .verify import _edges, metrics, rebuild, validate
 
 ## Описания правил, области применения и ссылки на обоснования.
@@ -26,6 +35,7 @@ def rule(key, scope, description, section):
 rule("domain", "PQR", "Чётность и ёмкости внутренних и внешних рёбер", 1)
 rule("moore", "PQR", "Число маршрутов без немедленного возврата", 2)
 rule("moore_two", "PQR", "Исключения при диаметре два и дефекте Мура ноль или один", 2)
+rule("defect_two", "PQR", "Отсутствие графа диаметра два при дефекте два и степени от 6 до 50", 2)
 rule("dense", "PQR", "Полный граф либо общие соседи у всех несмежных пар", 2)
 rule("dual", "P", "Замена хорд их дополнением вне цикла", 2)
 rule("monotone_k", "P", "При данном N нижняя граница переносится на меньшие K", 2)
@@ -46,6 +56,8 @@ rule("three_far", "R", "Внутреннее расстояние больше �
 rule("tight_layers", "QR", "Спектральный запрет при равенстве числа внешних путей", "4.8")
 rule("tight_fixed", "R", "Профили общих соседей и следы фиксированного основания", "4.8")
 rule("four_layers", "QR", "Равенство в подсчёте путей при W=4, L=3, N=2K+3", "4.5")
+rule("missing_layers", "QR", "Встречные пропуски между слоями требуют общего посредника", "4.9")
+rule("bipartite_layers", "R", "Чётность исходящих пар на слоях полного двудольного основания", "4.9")
 rule("layer_groups", "QR", "Необходимые размеры групп при L=1 и диаметре три", 9)
 rule("triple_count", "QR", "Невозможна двукратная система троек при W≡2 по модулю 3", 9)
 rule("link_cycles", "R", "Тип циклов дополнения несовместим с системой троек", 9)
@@ -262,6 +274,8 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
     degree = k + l
     defect = degree * degree + 1 - n * w
     excluded = defect == 1 or (defect == 0 and degree not in (3, 7, 57))
+    if defect == 2 and 6 <= degree <= 50:
+        use("defect_two", 3, degree=degree)
     if w == 1:
         if excluded:
             use("moore_two", 3, defect=defect)
@@ -388,4 +402,15 @@ def bound(n, k, w=1, l=0, cap=None, h=None, disabled=()):
                 lengths = tuple(map(len, layer_design.complement_cycles(adj)))
                 if layer_design.design(lengths) == ():
                     use("link_cycles", 4, cycles=list(lengths))
+    if lb <= 2 and l < w - 1 and n * (w - 1 - l) > (w - 1) * (l * l // 2):
+        use("missing_layers", 3, deficit=l * l // 2)
+    if (
+        h is not None
+        and lb <= 2
+        and (w >= 4 or (w == 2 and n > 40))
+        and bipartite.impossible(k, w, l)
+        and n == 2 * k
+        and all((i ^ j) & 1 for i, row in enumerate(adj) for j in row)
+    ):
+        use("bipartite_layers", 3, part=k)
     return lb, cert

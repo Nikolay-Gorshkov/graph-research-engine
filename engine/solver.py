@@ -7,6 +7,7 @@ from functools import lru_cache
 from . import _native as core
 from . import archive as dbs
 from . import (
+    bipartite,
     color_obstruction,
     cover_pairs,
     dihedral,
@@ -24,11 +25,13 @@ from . import (
     prism_blocks,
     prism_shifts,
     regroup,
+    sparse_layers,
     support_bound,
     three_dense,
     three_layers,
     three_odd,
     tight_layers,
+    unequal_groups,
     voltage,
 )
 from .archive import checkpoint, graph, one, task, wheel
@@ -89,7 +92,7 @@ def _construction_parent(db, sid, p, q, special):
 
     @param db Соединение с реестром.
     @param sid Номер сессии.
-    @param p Задача основания с известным оптимумом два.
+    @param p Задача основания с известным оптимумом один или два.
     @param q Сводная задача, в которой конструкция достигает нижней границы.
     @param special Пара из хорд и переходов или None для случая одного цикла дополнения.
     @return Задача R для канонического стартового колеса.
@@ -99,8 +102,8 @@ def _construction_parent(db, sid, p, q, special):
         h = core.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})["chords"]
     else:
         h = special[0]
-    witness = verified(n, k, 1, 0, h, (), 2)
-    ref = dbs._remember_verified(db, n, k, witness[0], 2)
+    witness = verified(n, k, 1, 0, h, (), 1 if k == n - 1 else 2)
+    ref = dbs._remember_verified(db, n, k, witness[0], witness[2])
     if not one(db, "SELECT 1 FROM graphs WHERE task=? AND wheel=?", p["id"], ref):
         dbs.publish(db, sid, p, [witness], "Конструкция", 0, {})
     return dbs.ensure(db, sid, n, k, w, q["l"], ref, q["id"])
@@ -173,17 +176,19 @@ def _selected(n, k, w, l=1):
         return voltage.example(n), 3
     if _pair_family(n, k, w, l):
         return _three_choice(n, k)
+    if 2 <= l < w - 1:
+        return sparse_layers.candidate(n, k, w, l), 3
     if l != 1:
         return None, 3
     if w > n and k < n - 2 and (four := support_bound.four_candidate(n, k, w)):
         return four, 4
-    special = layer_blocks.candidate(n, k, w)
+    special = layer_blocks.candidate(n, k, w) or unequal_groups.candidate(n, k, w)
     if not special and n >= 4 * (w - 1) - 2:
         return layer_coloring.candidate(n, k, w), 4
     return special, 3
 
 
-def construct(n, k, w, l, *, include_edges=False):
+def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False):
     """Строит один свидетель без канонизации, реестра, отжига и вывода о полноте."""
     from . import rules
     from .extend_pairs import expand as extend_layers
@@ -193,13 +198,33 @@ def construct(n, k, w, l, *, include_edges=False):
     if w < 2 or n * w > 4096:
         raise ValueError("Для построения цилиндра нужны W≥2 и NW≤4096")
     record = dict(n=n, k=k, w=w, l=l)
-    if w == 2 and n <= 2 * k + 1 and k < n - 1:
+    if fixed_bipartite:
+        if n != 2 * k:
+            raise ValueError("Для K_{m,m} требуется N=2K")
+        record.update(scope="R", base="complete_bipartite")
+        h = tuple((i, j) for i in range(n) for j in range(i + 3, n, 2) if j - i < n - 1)
+        if l >= w - 1:
+            e = bipartite.construct(k, w, l)
+            if e is None:
+                # На критической степени гарантируем верхнюю оценку три.
+                assert l == w - 1
+                e = tuple(
+                    (i * n + x, j * n + x) for i in range(w) for j in range(i + 1, w) for x in range(n)
+                )
+        elif l == 1:
+            e = _block_edges(n, k, w, h)
+        else:
+            e = sparse_layers.construct(n, k, w, l, h)
+        if e is None:
+            return dict(record, status="unknown", proved=False)
+        example = h, e
+    elif w == 2 and n <= 2 * k + 1 and k < n - 1:
         example = prism.candidate(n, k, l)
     else:
         example, _ = _selected(n, k, w, l)
     if example is not None:
         h, e = example
-        if _pair_family(n, k, w, l) and (w, l) != (3, 2):
+        if not fixed_bipartite and _pair_family(n, k, w, l) and (w, l) != (3, 2):
             e = extend_layers(n, w, l, e)
     elif l >= w - 1:
         # Даже при запрете диаметра два достаточно произвольных биекций
@@ -214,7 +239,7 @@ def construct(n, k, w, l, *, include_edges=False):
         return dict(record, status="unknown", proved=False)
     cap = check(n, k, 1, 0, h)["diameter"]
     d = check(n, k, w, l, h, e)["diameter"]
-    lb, cert = rules.bound(n, k, w, l, cap)
+    lb, cert = rules.bound(n, k, w, l, cap, h if fixed_bipartite else None)
     parent = rules.bound(n, k)[0]
     if lb > d or parent > cap:
         raise ValueError("Противоречие между границей и проверенным примером")
@@ -244,7 +269,10 @@ def parent_task(db, sid, q, catalog):
     if not p["ub"]:
         return None
     special, goal = None, 3
-    if not q["proved"]:
+    # При открытом пороге два пример диаметра три на другом основании
+    # не оправдывает замену текущего H и перезапуск поиска.
+    sparse_open = 2 <= q["l"] < q["w"] - 1 and q["lb"] <= 2 and q["k"] < q["n"] - 1
+    if not q["proved"] and not sparse_open:
         special, goal = _selected(q["n"], q["k"], q["w"], q["l"])
     if special or (
         not q["proved"]
@@ -256,7 +284,7 @@ def parent_task(db, sid, q, catalog):
         if not r["ub"] or r["ub"] > goal:
             return r
         dbs.refresh(db, sid, q)
-        if not catalog:
+        if not catalog and q["proved"]:
             return None
     h = one(
         db,
@@ -417,13 +445,18 @@ def prepare(db, sid, t, cfg, ms):
     # В прежних реестрах повторяем конструкцию при улучшении верхней границы
     # или новом доказательстве уже достигнутой четвёрки. Ветви DFS сохраняются.
     improve = False
-    if (
+    if t["ub"] and t["ub"] > 2 and not t["proved"] and l >= w - 1 and w >= 2 and bipartite.is_base(n, k, h):
+        improve = bipartite.construct(k, w, l) is not None
+    elif (
         t["ub"]
         and not t["proved"]
         and (_lift_family(n, k, w, l) or prism.applies(n, k, w, l) or voltage.applies(n, k, w, l))
     ):
         candidate, goal = _selected(n, k, w, l)
         improve = t["ub"] > goal and _fixed_edges(n, w, h, candidate) is not None
+    elif t["ub"] and not t["proved"] and 2 <= l < w - 1 and t["ub"] > 2:
+        e = sparse_layers.construct(n, k, w, l, h)
+        improve = e is not None and (t["ub"] > 3 or check(n, k, w, l, h, e)["diameter"] < t["ub"])
     elif t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None
@@ -627,7 +660,7 @@ def _block_edges(n, k, w, h):
         return edges
     if n == 2 * w - 1 and k == n - 3:
         return layer_odd.fallback(n, w, h)
-    return layer_blocks.construct(n, k, w, h)
+    return layer_blocks.construct(n, k, w, h) or unequal_groups.construct(n, k, w, h)
 
 
 def work(job):
@@ -696,6 +729,26 @@ def work(job):
         method = "Неявный каталог"
         results = [verified(n, k, w, l, h, virtual_at(n, l, 0), 3 if l == 1 and k < n - 1 else 2)]
         done = True
+    elif (
+        key == "construct"
+        and not job["state"]
+        and 2 <= l < w - 1
+        and (edges := sparse_layers.construct(n, k, w, l, h)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="sparse_layers")
+        results = [verified(n, k, w, l, h, edges)]
+    elif (
+        key == "construct"
+        and not job["state"]
+        and w >= 2
+        and l >= w - 1
+        and bipartite.is_base(n, k, h)
+        and (edges := bipartite.construct(k, w, l)) is not None
+    ):
+        method = "Конструкция"
+        stats = dict(construction="bipartite")
+        results = [verified(n, k, w, l, h, edges, 2)]
     elif (
         key == "construct"
         and not job["state"]

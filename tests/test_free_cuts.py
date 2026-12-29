@@ -147,9 +147,33 @@ def test_timeout_never_fills_cache(monkeypatch):
     from engine import free_cuts
 
     monkeypatch.setattr(free_cuts, "_completed", False)
-    ticks = iter(range(1000))
+    ticks = (i / 10000 for i in range(1000))
     monkeypatch.setattr(free_cuts, "monotonic", lambda: next(ticks))
     p = Spec(12, 3, 3, 1)
-    assert not excluded(p, deadline=5)
+    assert not excluded(p, deadline=0.0005)
     assert not free_cuts._completed
     assert excluded(p)
+
+
+def test_native_matches_independent_proof(monkeypatch):
+    import pytest
+
+    from engine import free_cuts
+
+    native = pytest.importorskip("engine._native")
+    if not hasattr(native, "free_cuts_verified"):
+        pytest.skip("Требуется пересборка нативной библиотеки")
+    assert native.free_cuts_verified() == (_proof() == (196, 14, True))
+    monkeypatch.setattr(free_cuts, "_completed", False)
+    monkeypatch.setattr(free_cuts, "_proof", lambda *_: pytest.fail("Повторный обход"))
+    assert excluded(Spec(12, 3, 3, 1))
+
+
+def test_without_native_kernel(monkeypatch):
+    import sys
+
+    from engine import free_cuts
+
+    monkeypatch.setitem(sys.modules, "engine._native", None)
+    monkeypatch.setattr(free_cuts, "_completed", False)
+    assert excluded(Spec(12, 3, 3, 1))

@@ -400,15 +400,24 @@ def recursive_edges(p: Spec, *, covering=False) -> list[tuple[int, int]]:
     return edges
 
 
+_TWO_FULL = tuple(Bound(d, d, "§4.2. По два полных колеса, порог M=1 и N≤4L либо M≥2") for d in (2, 3))
+
+
+def two_full_bound(p: Spec) -> Bound:
+    """Два цилиндра по два полных колеса, сам блок неполный.
+
+    При M=1 разрез по одному колесу требует N≤4L. Обе стороны
+    порога, а при M≥2 и обе пары колёс, реализует free_full.
+    """
+    return _TWO_FULL[p.m == 1 and p.n > 4 * p.l]
+
+
 def block_bounds(p: Spec) -> list[Bound]:
     """Быстрые оценки главы 4 НИР v12 для допустимого блока (этап 3)."""
     if p.degree == p.size - 1:
         return [Bound(1, 1, "Полный блок")]
     if p.w == p.c == 2 and p.k == p.n - 1:
-        # При M=1 разрез по одному колесу требует N≤4L. Обе стороны
-        # порога, а при M≥2 и обе пары колёс, реализует free_full.
-        d = 3 if p.m == 1 and p.n > 4 * p.l else 2
-        return [Bound(d, d, "§4.2. По два полных колеса, порог M=1 и N≤4L либо M≥2")]
+        return [two_full_bound(p)]
     if 2 * p.k >= p.n - 1 and p.l >= p.w - 1 and p.m >= p.w * (p.c - 1):
         # Между каждой парой колёс повторяем перестановку, переводящую
         # все нерёбра в рёбра (free_cylinder._dense_matching). Остаток

@@ -3,6 +3,10 @@
 
 #include "free_affine.hpp"
 #include "free_layers.hpp"
+#include "free_dense.hpp"
+#include "free_sparse.hpp"
+#include "free_double.hpp"
+#include "free_orbits.hpp"
 
 namespace gre::witness {
 // Ограничения совпадают с областью Python, включая чётность при доборе.
@@ -14,6 +18,8 @@ inline int construction(int n, int k, int w, int l, int c, int m, int kind) {
     if (k < 3 || k >= n || l < 1 || l > span - n || m < (c > 1) || m > size - span || (n * k) % 2 ||
         (span * l) % 2 || (size * m) % 2)
         return 0;
+    if (kind == 6)
+        return orbit_diameter(n, k, w, l, c, m);
     Graph g(size);
     switch (kind) {
     case 0:
@@ -27,6 +33,32 @@ inline int construction(int n, int k, int w, int l, int c, int m, int kind) {
         if (!affine(g, n, k, w, l, c, m, kind == 2))
             return 0;
         break;
+    case 3: {
+        int certified = 0;
+        if (c != 1 || !dense(g, n, k, w, l, &certified))
+            return 0;
+        if (certified)
+            return certified;
+        break;
+    }
+    case 4:
+        if (c != 1 || !sparse(g, n, k, w, l))
+            return 0;
+        return sparse_diameter(g, n, k, w, l);
+    case 5:
+        if (c != 2 || !cyclic(g, n, k, w, l, m))
+            return 0;
+        break;
+    case 7: {
+        if (c != 1 || w % 2 || size < 16)
+            return 0;
+        const int half = w / 2;
+        int degree = std::max(int(half > 1), l * (half - 1) / (w - 1));
+        degree += n * half * degree % 2;
+        if (!cyclic(g, n, k, half, degree, l - degree))
+            return 0;
+        break;
+    }
     default:
         return 0;
     }

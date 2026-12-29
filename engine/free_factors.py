@@ -60,8 +60,9 @@ def _long_cycles():
             yield tuple(partner)
             return
         i = left[0]
+        a, b = rim[i]
         for j, v in enumerate(left[1:], 1):
-            if 4 <= v - i <= 8 and all(partner[x] not in rim[v] for x in rim[i]):
+            if 4 <= v - i <= 8 and partner[a] not in rim[v] and partner[b] not in rim[v]:
                 partner[i], partner[v] = v, i
                 yield from extend(left[1:j] + left[j + 1 :])
                 partner[i] = partner[v] = -1
@@ -69,10 +70,22 @@ def _long_cycles():
     yield from extend(tuple(range(12)))
 
 
+def _rotations(partner):
+    """Поворот одновременно переносит номер вершины и номер её партнёра."""
+    return {tuple((partner[(v - shift) % 12] + shift) % 12 for v in range(12)) for shift in range(12)}
+
+
 def _profiles():
     counts = Counter({(): _total()})
+    # Расстояния, порядок циклов F и шаги S при переименовании сохраняются.
+    # Мощность орбиты считаем явно на случай нетривиального стабилизатора.
+    seen = set()
     for partner in _long_cycles():
-        counts[()] -= 1
+        if partner in seen:
+            continue
+        orbit = _rotations(partner)
+        seen.update(orbit)
+        counts[()] -= len(orbit)
         adj = [{(i - 1) % 12, (i + 1) % 12, j} for i, j in enumerate(partner)]
         left = set(range(12))
         far = []
@@ -98,7 +111,7 @@ def _profiles():
             # Для непредвиденного профиля требуется новое обоснование.
             return None
         # В треугольнике F каждая пара по определению отсутствует в колесе.
-        counts[lengths] += 1
+        counts[lengths] += len(orbit)
     return counts
 
 

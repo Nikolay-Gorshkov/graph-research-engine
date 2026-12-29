@@ -8,13 +8,18 @@ from math import isfinite
 from pathlib import Path
 from time import monotonic
 
-from . import rules
+from . import free_double, free_many, rules
 from .codec import all_edges
-from .free_block import _covering_shifts, block_bounds, block_template, recursive_edges
+from .free_block import _covering_shifts, block_bounds, block_template, recursive_edges, two_full_bound
 from .free_cylinder import _SIX_FOURS, cylinder_bounds
 from .free_model import Bound, Spec
-from .free_wheel import wheel_bounds
+from .free_wheel import _ruler_width, wheel_bounds
 from .free_witness import check_graph, direct_diameter
+
+try:
+    from ._native import free_complete_layers as _complete_layers
+except ImportError:
+    _complete_layers = None
 
 
 def _returns(quota, others):
@@ -147,12 +152,39 @@ def _settled(limits):
     return hi is not None and lo >= hi
 
 
-def _formulae(p: Spec) -> list[Bound]:
-    degree, others = p.degree, p.size - 1
-    if degree == others:
-        return [Bound(1, 1, "Полный граф")]
+_COMPLETE = Bound(1, 1, "Полный граф")
+_DENSE = Bound(2, 2, "У каждой несмежной пары есть общий сосед")
+_MATCHED = Bound(2, 2, "Паросочетания для каждой пары колёс по критерию §3.1 и конструкции _dense_matching")
+_RULER = Bound(2, 2, "Разностная линейка и замена петель, engine/free_wheel.py")
+_PACK = Bound(2, 2, "Упаковка пропусков двух цилиндров", free_double.edges)
+_MANY = Bound(2, 2, "Разделение пропусков копий циклическим сдвигом", free_many.edges)
+
+
+def _immediate(p):
+    degree, others = p.k + p.l + p.m, p.n * p.w * p.c - 1
     if 2 * degree >= others:
-        return [Bound(2, 2, "У каждой несмежной пары есть общий сосед")]
+        return _COMPLETE if degree == others else _DENSE
+    if p.w == 1:
+        return _RULER if _ruler_width(p.n, p.k) else None
+    if p.w == p.c == 2 and p.k == p.n - 1:
+        return two_full_bound(p)
+    if 2 * p.k >= p.n - 1 and p.l >= p.w - 1 and p.m >= p.w * (p.c - 1):
+        # Обоснование и добор остатка см. _dense_matching и block_bounds.
+        return _MATCHED
+    if p.c == 2 and free_double.guaranteed(p):
+        return _PACK if others < 128 else Bound(2, 2, _PACK.reason)
+    if p.c > 2 and free_many.diameter(p):
+        return _MANY if others < 128 else Bound(2, 2, _MANY.reason)
+    return None
+
+
+def _formulae(p: Spec) -> list[Bound]:
+    if known := _immediate(p):
+        return [known]
+    return _remaining_formulae(p)
+
+
+def _remaining_formulae(p):
     direct = (wheel_bounds, cylinder_bounds, block_bounds)[p.stage - 1](p)
     if _settled(direct):
         return direct
@@ -168,13 +200,49 @@ def _formulae(p: Spec) -> list[Bound]:
 
 def bounds(p: Spec) -> list[Bound]:
     """Границы без перебора. Допускают проверку фиксированных конструкций."""
-    limits = _formulae(p)
+    if known := _immediate(p):
+        return [known]
+    return _additional_bounds(p)
+
+
+def _wheel_extension(p, limits):
+    """Дополняем оценку колеса без загрузки конструкций для старших уровней."""
+    if p.n >= 30 and max(b.lo or 0 for b in limits) <= 2:
+        from . import free_wheel_two
+
+        if free_wheel_two.applicable(p.n, p.k):
+            reason = "Колесо по разностному сертификату или по расширению графа над конечным полем"
+            limits.append(Bound(None, 2, reason, free_wheel_two.edges))
+            return
+    if p.n <= 512 and p.k <= 10:
+        from . import free_wheel_long
+
+        if d := free_wheel_long.upper(p.n, p.k):
+            limits.append(Bound(None, d, "Циклические сдвиги в двух рядах колеса", free_wheel_long.edges))
+
+
+def _additional_bounds(p):
+    limits = _remaining_formulae(p)
     if _settled(limits):
         return limits
     moore = rules.moore(p.size, p.degree)
     limits.append(Bound(moore, None, "Граница Мура"))
     if _settled(limits):
         return limits
+    # Если нижняя граница два, достаточно предъявить граф диаметра
+    # два. Тогда не нужны дальнейший подсчёт путей и проверки запретов.
+    # При неудаче сохраняем полученную оценку, не повторяя построение.
+    if p.w == 1:
+        _wheel_extension(p, limits)
+        if _settled(limits):
+            return limits
+    tried = p.w > 1 and p.size <= 128 and max(b.lo or 0 for b in limits) == 2
+    if tried:
+        from .free_direct import append_bounds
+
+        append_bounds(p, limits, 2)
+        if _settled(limits):
+            return limits
     if p.stage > 1 and (value := _route_bound(p)) > moore:
         limits.append(Bound(value, None, "Подсчёт путей по типам переходов и целям"))
         if _settled(limits):
@@ -187,15 +255,20 @@ def bounds(p: Spec) -> list[Bound]:
             rule = next(t["id"] for t in cert if t["lb"] == value)
             limits.append(Bound(value, None, f"GRE, правило {rule} без ограничения на основание"))
     if p.stage > 1 and not _settled(limits) and max(b.lo or 0 for b in limits) == 2:
+        from .free_excess import exclusion as further_exclusion
         from .free_short import exclusion
 
-        if reason := exclusion(p):
+        if reason := exclusion(p) or further_exclusion(p):
             limits.append(Bound(3, None, reason))
     if p.stage > 1 and p.size <= 128 and not _settled(limits):
         if p.stage == 2 and (d := direct_diameter(p)):
             limits.append(Bound(None, d, "Распределение концов по кругу слоёв"))
         if not _settled(limits) and (d := direct_diameter(p, recursive=True)):
             limits.append(Bound(None, d, "Аффинное соединение копий на каждом уровне"))
+    if p.w > 1 and not tried and p.size <= 128 and not _settled(limits):
+        from .free_direct import append_bounds
+
+        append_bounds(p, limits, max(b.lo or 0 for b in limits))
     return limits
 
 
@@ -429,13 +502,22 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
     if seconds is not None and (type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0):
         raise ValueError("Лимит времени должен быть конечным и неотрицательным")
     deadline = monotonic() + seconds if seconds else None
-    limits = bounds(p)
+    if edges:
+        limits = bounds(p)
+    elif known := _immediate(p):
+        return _result(p, known.lo, known.hi, known.reason, known.reason, [])
+    else:
+        limits = _additional_bounds(p)
     lower = upper = limits[0]
     if len(limits) > 1:
         for b in limits:
             if b.lo is not None and (lower.lo is None or b.lo > lower.lo):
                 lower = b
-            if b.hi is not None and (upper.hi is None or b.hi < upper.hi):
+            if b.hi is not None and (
+                upper.hi is None
+                or b.hi < upper.hi
+                or (edges and b.hi == upper.hi and upper.builder is None and b.builder is not None)
+            ):
                 upper = b
     lo, hi = lower.lo, upper.hi
     low_reason, high_reason = lower.reason, upper.reason
@@ -449,12 +531,32 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
         if edges:
             result.update(edges=None, witness_diameter=None)
         return result
-    return _search(p, lo, hi, low_reason, high_reason, edges, deadline)
+    if (
+        lo == hi
+        and p.w == 2
+        and p.c <= 2
+        and p.k == p.n - 1
+        and p.n <= 512
+        and _complete_layers is not None
+        and (deadline is None or monotonic() < deadline)
+    ):
+        # Построение и проверка по той же матрице до выдачи пар.
+        pair = _complete_layers(p.n, p.l, p.c, p.m)
+        if pair is not None and pair[0] == hi:
+            result = _result(p, lo, hi, low_reason, high_reason, [])
+            result.update(edges=pair[1], witness_diameter=hi)
+            return result
+    graph = None
+    if edges and upper.builder is not None and (deadline is None or monotonic() < deadline):
+        graph = upper.builder(p)
+        if graph is None or check_graph(p, graph) != hi:
+            raise RuntimeError(f"Конструкция не воспроизвела верхнюю границу {hi}. {high_reason}")
+    return _search(p, lo, hi, low_reason, high_reason, edges, deadline, graph)
 
 
-def _search(p, lo, hi, low_reason, high_reason, edges, deadline):
+def _search(p, lo, hi, low_reason, high_reason, edges, deadline, witness=None):
     """Поиск нужен только при открытом интервале или запросе списка рёбер."""
-    witness, steps = None, []
+    steps = []
     stop = None
 
     def pending():

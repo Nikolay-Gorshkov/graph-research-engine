@@ -82,3 +82,12 @@ def test_girth_branching():
     assert set(filtered) == full
     assert _total() == 3326
     assert _profiles() == {(): 3302, (3, 9): 12, (4, 8): 12}
+
+
+def test_rotation_orbits():
+    from engine.free_factors import _long_cycles, _rotations
+
+    full = set(_long_cycles())
+    orbits = {frozenset(_rotations(partner)) for partner in full}
+    assert sorted(map(len, orbits)) == [12, 12]
+    assert set().union(*orbits) == full

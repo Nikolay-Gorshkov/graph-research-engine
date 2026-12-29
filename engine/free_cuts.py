@@ -341,6 +341,20 @@ def _proof(deadline=None):
     return checked, survivors, deadline is None or monotonic() < deadline
 
 
+def _verified(deadline):
+    # Нативный перебор не прерывается внутри C++. При малом остатке
+    # бюджета используем Python с контролем времени на каждом колесе.
+    if deadline is None or deadline - monotonic() >= 0.010:
+        try:
+            from ._native import free_cuts_verified
+        except ImportError:
+            pass
+        else:
+            if deadline is None or deadline - monotonic() >= 0.010:
+                return free_cuts_verified() and (deadline is None or monotonic() < deadline)
+    return _proof(deadline) == (196, 14, True)
+
+
 _completed = False
 
 
@@ -350,6 +364,6 @@ def excluded(p: Spec, deadline: float | None = None) -> bool:
     if p != Spec(12, 3, 3, 1):
         return False
     # В кэш попадает только подтверждённое исключение после полного обхода.
-    if not _completed and _proof(deadline) == (196, 14, True):
+    if not _completed and _verified(deadline):
         _completed = True
     return _completed

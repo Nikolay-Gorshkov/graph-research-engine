@@ -1,6 +1,7 @@
 """Область свободного выбора оснований (§ 1.2–1.3 НИР, редакция 12)."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from .verify import validate
 
@@ -42,6 +43,9 @@ class Spec:
         return self.k + self.l + self.m
 
 
+Builder = Callable[[Spec], list[tuple[int, int]] | None]
+
+
 @dataclass(frozen=True, slots=True)
 class Bound:
     """Независимо обоснованные границы для всего допустимого класса."""
@@ -49,3 +53,4 @@ class Bound:
     lo: int | None
     hi: int | None
     reason: str
+    builder: Builder | None = field(default=None, repr=False, compare=False)

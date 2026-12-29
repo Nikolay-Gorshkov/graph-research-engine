@@ -62,9 +62,63 @@ struct Graph {
         return count == degree;
     }
 
+    // У разреженного графа быстрее расширять замкнутые шары из всех
+    // вершин сразу. На очередном шаге читаем только предыдущие шары.
+    int balls() const {
+        std::vector<Word> current(matrix), following;
+        std::vector<int> neighbors, offset;
+        for (int i = 0; i < order; ++i) {
+            current[i * width + i / 64] |= Word{1} << (i % 64);
+            offset.push_back(static_cast<int>(neighbors.size()));
+            for (int j = 0; j < width; ++j)
+                for (Word v = matrix[i * width + j]; v; v &= v - 1)
+                    neighbors.push_back(width * (64 * j + std::countr_zero(v)));
+        }
+        offset.push_back(static_cast<int>(neighbors.size()));
+        for (int radius = 2;; ++radius) {
+            following = current;
+            bool full = true;
+            for (int i = 0; i < order; ++i) {
+                auto* out = &following[i * width];
+                for (int j = offset[i]; j < offset[i + 1]; ++j) {
+                    const auto* row = &current[neighbors[j]];
+                    for (int t = 0; t < width; ++t)
+                        out[t] |= row[t];
+                }
+                if (full) {
+                    int count = 0;
+                    for (int t = 0; t < width; ++t)
+                        count += std::popcount(out[t]);
+                    full = count == order;
+                }
+            }
+            if (full)
+                return radius;
+            if (following == current)
+                return 0;
+            following.swap(current);
+        }
+    }
+
     // BFS в индуцированном графе на первых order вершинах. На каждом
     // шаге расширяем только текущую сферу и исключаем уже известные вершины.
     int eccentricity(int start, int order) {
+        if (order <= 64) {
+            const Word target = ~Word{0} >> (64 - order);
+            Word sphere = Word{1} << start;
+            Word missing = target ^ sphere;
+            for (int d = 1;; ++d) {
+                Word reached = 0;
+                for (Word x = sphere; x; x &= x - 1)
+                    reached |= matrix[std::countr_zero(x) * width];
+                sphere = missing & reached;
+                if (!sphere)
+                    return 0;
+                missing ^= sphere;
+                if (!missing)
+                    return d;
+            }
+        }
         const int words = (order + 63) / 64;
         const Word last = ~Word{0} >> (words * 64 - order);
         std::fill_n(front.begin(), words, 0);
@@ -128,6 +182,8 @@ inline int checked(Graph& g, int n, int k, int w, int l, int c, int m) {
         return 1;
     if (2 * degree > size - 2)
         return 2;
+    if (size > 64 && size <= 512 && degree <= 12)
+        return g.balls();
     int result = 0;
     for (int i = 0; i < size; ++i) {
         const int radius = g.eccentricity(i, size);
@@ -139,10 +195,11 @@ inline int checked(Graph& g, int n, int k, int w, int l, int c, int m) {
 }
 
 inline int diameter(int n, int k, int w, int l, int c, int m, pybind11::handle edges) {
-    if (n < 4 || n > limit || w < 1 || w > limit / n || c < 1 || c > limit / (n * w))
+    if (n < 4 || n > limit || w < 1 || (c > 1 && w < 2) || w > limit / n || c < 1 ||
+        c > limit / (n * w))
         return 0;
     const int span = n * w, size = span * c;
-    if (k < 3 || k >= n || l < 0 || l > span - n || m < 0 || m > size - span)
+    if (k < 3 || k >= n || l < (w > 1) || l > span - n || m < (c > 1) || m > size - span)
         return 0;
     const int degree = k + l + m;
     const auto count = length(edges.ptr());
@@ -165,5 +222,51 @@ inline int diameter(int n, int k, int w, int l, int c, int m, pybind11::handle e
             return 0;
     }
     return checked(g, n, k, w, l, c, m);
+}
+// Нечётное колесо из engine/free_wheel_long.py. Удаляем позицию 0 из
+// двух рядов, попарно соединяем соседей и проверяем фактическую степень.
+inline int odd_wheel(int n, int k, pybind11::tuple shifts) {
+    if (n < 5 || n > 511 || n % 2 == 0 || k < 4 || k > 10 || k >= n || k % 2 || shifts.size() != 3)
+        return 0;
+    const int size = n + 1;
+    Graph g(n);
+    auto add = [&](int u, int v) {
+        if (u && v)
+            g.insert(u - 1, v - 1);
+    };
+    for (int i = 1; i < n; ++i)
+        add(i, i + 1);
+    add(n, 1);
+    for (int group = 0; group < 3; ++group) {
+        int pending = 0;
+        auto values = shifts[group].cast<pybind11::tuple>();
+        if (values.size() > 10)
+            return 0;
+        for (auto item : values) {
+            int step = item.cast<int>() % (size / 2);
+            if (step < 0)
+                step += size / 2;
+            const int d = 2 * step;
+            for (int i = 0; i < size; i += 2) {
+                if (group == 0)
+                    add(i, (i + d) % size);
+                else if (group == 1)
+                    add(i + 1, (i + 1 + d) % size);
+                else
+                    add(i, (i + d + size - 1) % size);
+            }
+            if (group == 0)
+                add(d, (size - d) % size);
+            if (group == 2) {
+                const int v = (d + size - 1) % size;
+                if (pending) {
+                    add(pending, v);
+                    pending = 0;
+                } else
+                    pending = v;
+            }
+        }
+    }
+    return checked(g, n, k, 1, 0, 1, 0);
 }
 } // namespace gre::witness

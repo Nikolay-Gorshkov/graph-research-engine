@@ -8,6 +8,7 @@
 
 #pragma once
 #include "search_graph.hpp"
+#include "cubic_start.hpp"
 
 namespace gre::search {
 /**
@@ -216,14 +217,54 @@ inline Edges two_rows(int n, int k) {
  */
 inline Edges construct_chords(const Problem& p, Random& rng, bool mix) {
     const int n = p.n, k = p.k;
+    if (!mix && p.start == "auto" && k == 3) {
+        auto chords = cubic_start(n);
+        if (!chords.empty())
+            return chords;
+    }
     if (!mix && (p.start == "two_rows" || (p.start == "auto" && n == 4 * k + 6 && k >= 8)))
         return two_rows(n, k);
+    if (!mix && p.start == "auto" && n == 12 && k == 4) {
+        // Циркулянт с шагами ±2, ±3 в нумерации по гамильтонову циклу, § 9.
+        constexpr int order[] = {0, 2, 4, 6, 8, 10, 1, 11, 9, 7, 5, 3};
+        int position[12];
+        for (int i = 0; i < n; ++i)
+            position[order[i]] = i;
+        Graph wheel(n, k);
+        for (int i = 0; i < n; ++i)
+            for (int step : {2, 3})
+                wheel.add(position[i], position[(i + step) % n]);
+        return wheel_edges(wheel);
+    }
+    if (!mix && p.start == "auto" && n >= 6 && n % 2 == 0 && k == n - 3) {
+        // Дополнение — один чётный цикл. Соединяем обходы чётных и нечётных
+        // номеров двумя рёбрами длины три, не затрагивая выделенный цикл.
+        std::vector<int> next(n);
+        for (int i = 0; i < n; ++i)
+            next[i] = (i + (i % 2 ? n - 2 : 2)) % n;
+        next[n - 2] = n - 5;
+        next[n - 3] = 0;
+        Edges result;
+        result.reserve(n * (k - 2) / 2);
+        for (int i = 0; i < n; ++i)
+            for (int j = i + 2; j < n; ++j)
+                if (!cycle(n, i, j) && next[i] != j && next[j] != i)
+                    result.emplace_back(i, j);
+        return result;
+    }
     std::vector<int> steps;
     for (int i = 2; 2 * i < n; ++i)
         steps.push_back(i);
     if (mix)
         rng.shuffle(steps);
-    if (!mix && p.start == "auto" && k >= 4 && k < n - 1) {
+    if (!mix && p.start == "auto" && n == 2 * k + 3) {
+        // K = 2m. Шаги ±1, …, ±(m−1), ±(m+1) дают диаметр два при N = 4m+3.
+        // В списке хорд, начинающемся с двойки, заменяем последний шаг m на m+1.
+        std::swap(steps[k / 2 - 2], steps[k / 2 - 1]);
+    } else if (!mix && p.start == "auto" && n >= 20 && n % 4 == 0 && n == 2 * k + 4) {
+        // N = 4m. Шаги ±1, …, ±(m−2), ±(m+2) покрывают все расстояния за два шага.
+        std::swap(steps[n / 4 - 3], steps[n / 4]);
+    } else if (!mix && p.start == "auto" && k >= 4 && k < n - 1) {
         // Для циркулянта достаточно одного источника. Переберём все
         // одношаговые варианты и ограниченное число остальных.
         const int use = (k - 2) / 2;
@@ -382,6 +423,12 @@ inline Edges construct_external(const Problem& p, Random& rng, bool mix) {
                 if (l == 4 || (l == 3 && i % 2 == 0))
                     out.emplace_back(a * n + i, b * n + (i + 1) % n);
             }
+    } else if (!mix && p.start == "auto" && w == 4 && l == 3 && n == 2 * p.k + 3) {
+        // Четыре копии каждого номера образуют K4. В нужный слой достаточно одного шага.
+        for (int a = 0; a < w; ++a)
+            for (int b = a + 1; b < w; ++b)
+                for (int i = 0; i < n; ++i)
+                    out.emplace_back(a * n + i, b * n + i);
     } else if (l == 1) {
         // При чётном W чередуем два паросочетания колёс, при
         // нечётном W свой чётный номер соединяем с нечётным в следующем.

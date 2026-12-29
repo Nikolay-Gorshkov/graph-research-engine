@@ -1,0 +1,86 @@
+"""Независимые проверки кубических стартов и границ."""
+
+import math
+from collections import Counter
+
+import pytest
+
+from engine import _native
+from engine.rules import bound
+from engine.verify import metrics, rebuild
+from research import wheel36
+
+
+def auto(n):
+    """Получает нативную конструкцию без локального поиска."""
+    result = _native.search(n, 3, 1, 0, [], [], 0, 0, 0, 1)
+    assert result["steps"] == 0
+    return tuple(result["chords"]), result["diameter"]
+
+
+@pytest.mark.parametrize("n", (34, 36, 38))
+def test_hamiltonian_classes(n):
+    report = wheel36.verify(n)
+    expected = {34: {2: 59}, 36: {8: 20, 4: 8}, 38: {8: 27}}
+    assert report["multiplicities"] == expected[n]
+    # Контроль канонизации и кратностей посредством ядра GRE.
+    native = Counter()
+    for _, chords in wheel36.wheels(wheel36.decode(n)):
+        canonical = tuple(_native.canon(n, 1, chords))
+        assert canonical == wheel36.canonical(n, chords)
+        native[canonical] += 1
+    assert Counter(native.values()) == expected[n]
+    assert auto(n) == (report["chords"], 4)
+
+
+def test_diameter_gap():
+    data = wheel36.subclasses()
+    assert sum(data["counts"].values()) == 615
+    assert [s for s, d in data["minima"].items() if d == 5] == [10, 14]
+    assert data["rings"] == [10, 7, 6, 6, 6, 6, 6, 9]
+    # Стандартная конструкция НИР v10, независимая от перебора.
+    chords = [(i, (i + 10) % 36) for i in range(36) if i % 4 < 2]
+    assert metrics(rebuild(36, 3, 1, 0, chords))["diameter"] == 5
+
+
+def test_bad_input(monkeypatch):
+    for invalid in ("", "b", "!" + wheel36.GRAPHS[36][1:], "c" + "?" * 105):
+        monkeypatch.setitem(wheel36.GRAPHS, 36, invalid)
+        with pytest.raises(ValueError):
+            wheel36.decode(36)
+    for chords in [[], [(1, 2)], [(0, 0)], [(0, 2), (2, 0)]]:
+        with pytest.raises(ValueError):
+            wheel36.wheel(4, chords)
+
+
+def test_small_starts():
+    for n, chords in wheel36.starts().items():
+        result, diameter = auto(n)
+        assert result == chords
+        assert metrics(rebuild(n, 3, 1, 0, chords))["diameter"] == diameter
+        lb, _ = bound(n, 3)
+        assert (lb, diameter) == ((5, 6) if n in (66, 68) else (diameter, diameter))
+
+
+@pytest.mark.parametrize("n", (22, 40, 42, 44, 46))
+def test_cubic_order(n):
+    d = 4 if n == 22 else 5
+    assert bound(n, 3)[0] == d
+    assert bound(n, 3, disabled={"cubic_order"})[0] == d - 1
+    assert all(step["id"] != "cubic_order" for step in bound(n, 4)[1])
+
+
+@pytest.mark.parametrize("n", (282, 284, 510, 512, 514, 1024, 4096))
+def test_binary(n):
+    chords, d = auto(n)
+    graph = rebuild(n, 3, 1, 0, chords)
+    m = n // 2
+    t = m - int(m % 2 == 0)
+    # Каждый двоичный переход ядра представлен ребром, в том числе два рёбра цикла.
+    for i in range(t):
+        assert 2 * (2 * i % t) + 1 in graph[2 * i]
+    assert d <= 2 * math.ceil(math.log2(t)) + 5
+    if n <= 514:
+        assert len(wheel36.distances(graph)) == d
+    if n == 4096:
+        assert d == 22

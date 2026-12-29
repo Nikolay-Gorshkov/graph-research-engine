@@ -1,0 +1,146 @@
+{
+  "interpreter": ".venv/bin/python",
+  "driver": "651946fc3739fe68da6c27e386b9d29736819fd5192812d0d78f324c4342e919",
+  "python": "3.12.8 | packaged by Anaconda, Inc. | (main, Dec 11 2024, 10:37:40) [Clang 14.0.6 ]",
+  "sqlite": "3.50.2",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "solver": {
+    "engine": "anneal",
+    "strategy": "proof",
+    "batch": 64,
+    "seed": 20261229,
+    "steps": 1000,
+    "joint": false
+  },
+  "builds": {
+    "base": {
+      "revision": "15a96db0d342d5ef4089adf8e3c3457c0452eb5a",
+      "sources": "1f5bf46af6685de5e64c8e7b7bd676c69f8ee5b70c0cc2068a635aa40ae1ba73",
+      "binary": "9a1dd4080438fa88635817674d9a1ffbb3859bf52bd3139c7618032f3bd5b6af"
+    },
+    "candidate": {
+      "revision": "e25385883a50b263706778025097871cea28cdc5",
+      "sources": "48d31c82ed5cefbc30aaa43816caf45000f20da86fd1fa09f948a7af36e6710f",
+      "binary": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6"
+    }
+  },
+  "cases": {
+    "tiny": [
+      6,
+      3,
+      3,
+      2
+    ],
+    "voltage": [
+      14,
+      4,
+      6,
+      2
+    ],
+    "blocks": [
+      16,
+      6,
+      5,
+      1
+    ],
+    "cubic": [
+      40,
+      3,
+      2,
+      1
+    ],
+    "unknown": [
+      16,
+      4,
+      5,
+      2
+    ],
+    "double": [
+      74,
+      19,
+      2,
+      2
+    ],
+    "parent": [
+      18,
+      5,
+      9,
+      8
+    ],
+    "shifts": [
+      80,
+      20,
+      2,
+      3
+    ],
+    "prism": [
+      180,
+      95,
+      2,
+      1
+    ],
+    "tight": [
+      90,
+      43,
+      5,
+      4
+    ],
+    "symmetric": [
+      18,
+      8,
+      24,
+      24
+    ],
+    "odd": [
+      13,
+      4,
+      25,
+      24
+    ],
+    "sparse": [
+      27,
+      24,
+      36,
+      1
+    ],
+    "wide": [
+      512,
+      130,
+      2,
+      2
+    ],
+    "layers": [
+      24,
+      11,
+      32,
+      31
+    ],
+    "fallback": [
+      60,
+      14,
+      20,
+      21
+    ],
+    "field": [
+      210,
+      102,
+      7,
+      6
+    ],
+    "dense": [
+      144,
+      72,
+      5,
+      4
+    ],
+    "stress": [
+      26,
+      7,
+      64,
+      63
+    ]
+  },
+  "rounds": 6,
+  "timeout": 10,
+  "stress": false
+}

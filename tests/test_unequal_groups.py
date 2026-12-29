@@ -213,8 +213,8 @@ def test_square():
         assert _diameters(n, k, w, *unequal_groups.four_candidate(n, k, w)) == (2, 4)
     # При r=2 исключительная конструкция (16,6,5) достигает трёх.
     assert not unequal_groups.square_impossible(16, 6, 5)
-    # При m=4 составной порядок не даёт поля, сдвигов тоже недостаточно.
-    assert unequal_groups.four_candidate(64, 12, 5) is None
+    # При r=4 используем поле из четырёх элементов.
+    assert _diameters(64, 12, 5, *unequal_groups.four_candidate(64, 12, 5)) == (2, 4)
 
 
 def test_square_needs_optimal_base():

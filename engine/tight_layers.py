@@ -409,7 +409,7 @@ def _projective(n, w, t):
 
 
 def candidate(n, k, w):
-    """Строит основание и переходы при L=W−1 для двух семейств над полями.
+    """Строит основание и переходы при L=W−1 для семейств над полями.
 
     Случай W=q+1 при q=2^a разобран в _projective.
     Далее W=q нечётная простая степень.
@@ -437,6 +437,10 @@ def candidate(n, k, w):
     При t=1 используется инцидентность биаффинной плоскости, см.
     Hafner (2004), https://doi.org/10.1016/j.jctb.2003.07.002 .
     """
+    if n % 8 == 0:
+        from . import even_lift
+
+        return even_lift.candidate(n, k, w)
     if w < 5 or w % 2 == 0 or n != 2 * k + w - 1 or n % 8 != 2 or k < 3:
         return None
     t, size = n // (2 * w), n // 2

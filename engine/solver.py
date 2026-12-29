@@ -11,7 +11,9 @@ from . import (
     color_obstruction,
     cover_pairs,
     dihedral,
+    even_lift,
     flip_pairs,
+    group_lift,
     journal,
     layer_blocks,
     layer_coloring,
@@ -150,6 +152,8 @@ def _lift_family(n, k, w, l):
         return "regroup"
     if prism_blocks.parts(n, k, w, l):
         return "prism_blocks"
+    if even_lift.applies(n, k, w, l):
+        return "even_lift"
     return None
 
 
@@ -165,6 +169,8 @@ def _lift(kind, n, k, w, l):
         return regroup.candidate(n, k, w, l)
     if kind == "prism_blocks":
         return prism_blocks.candidate(n, k, w, l)
+    if kind == "even_lift":
+        return even_lift.expanded(n, k, w, l)
     return tight_layers.candidate(n, k, w)
 
 
@@ -193,7 +199,7 @@ def _selected(n, k, w, l=1):
 
 
 def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False, free_base=False):
-    """Строит один свидетель без канонизации, реестра, отжига и вывода о полноте."""
+    """Строит один свидетель без реестра, отжига и вывода о полноте каталога."""
     from . import rules
     from .extend_pairs import expand as extend_layers
     from .verify import validate
@@ -228,7 +234,11 @@ def construct(n, k, w, l, *, include_edges=False, fixed_bipartite=False, free_ba
         if e is None:
             return dict(record, status="unknown", proved=False)
         example = h, e
-    elif free_base and l == 1 and (alternative := unequal_groups.nonoptimal_candidate(n, k, w)):
+    elif (
+        free_base
+        and l == 1
+        and (alternative := unequal_groups.nonoptimal_candidate(n, k, w) or group_lift.candidate(n, k, w))
+    ):
         example = alternative
     elif w == 2 and n <= 2 * k + 1 and k < n - 1:
         example = prism.candidate(n, k, l)

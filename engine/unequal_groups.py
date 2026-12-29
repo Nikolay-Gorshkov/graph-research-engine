@@ -394,7 +394,9 @@ def four_candidate(n, k, w):
             r = k // (w - 2)
             if w >= 5 and _prime(r):
                 return _parabola(w - 1, r)
-            return _circulant(n, k, w - 1)
+            from . import group_lift
+
+            return _circulant(n, k, w - 1) or group_lift.optimal(n, k, w)
         return None
     h = tuple((x, y) for x, y in combinations(range(n), 2) if y - x in (4, 17, 24, 31, 44))
     return h, layer_coloring._join(n, w, [range(i, n, 3) for i in range(3)])

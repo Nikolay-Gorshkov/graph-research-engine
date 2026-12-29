@@ -108,10 +108,14 @@ def test_binary_field():
 def test_optimal():
     fields = ((4, 4), (5, 4), (4, 8), (5, 8), (6, 8), (4, 9), (5, 9), (4, 16))
     projective = ((4, 6), (5, 6), (4, 10), (5, 10), (4, 12), (4, 14), (5, 14))
-    for m, r in fields + projective:
+    for m, r in fields + projective + ((3, 4),):
         n, k, w = m * r * r, (m - 1) * r, m + 1
         assert unequal_groups.square_impossible(n, k, w)
-        h, e = group_lift.optimal(n, k, w)
+        if m == 3:
+            assert group_lift.optimal(n, k, w) is None
+            h, e = unequal_groups.four_candidate(n, k, w)
+        else:
+            h, e = group_lift.optimal(n, k, w)
         adj = [{x, (x + 1) % n, (x - 1) % n} for x in range(n)]
         for x, y in h:
             assert 0 <= x < y < n and y not in adj[x]

@@ -360,7 +360,7 @@ def _determinant(m, r):
 
 
 def optimal(n, k, w):
-    """Достигает (D(H),D)=(2,4) при m≥4 для дополнительных порядков поля.
+    """Достигает (D(H),D)=(2,4) в дополнительных конструктивных сериях.
 
     Внутренние группы F_r². В каждой склеиваем точки с одинаковым x
     в клику. Между группами действует y+y'=xx', кроме пар с циклическим
@@ -380,9 +380,15 @@ def optimal(n, k, w):
     из square_impossible. Для обычных пар это стандартное соотношение
     инцидентности точек и прямых над полем.
     """
-    if w < 5 or not unequal_groups.square_impossible(n, k, w):
+    if not unequal_groups.square_impossible(n, k, w):
         return None
     m, r = w - 1, k // (w - 2)
+    if m == 3:
+        if r in (8, 16):
+            from . import vertical
+
+            return vertical.candidate(n, k, w)
+        return None
     if r in _BINARY:
         add, mul = _binary_field(r)
     elif r == 9:

@@ -115,7 +115,9 @@ def run(solver, rules):
         raise ValueError("Изменился диапазон входов")
     q4 = {(x["m"], x["r"]) for x in results if x["q"]["status"] == "minimum" and len(x["q"]["full"]) == 4}
     free3 = {
-        (x["m"], x["r"]) for x in results if x["free"]["status"] == "minimum" and len(x["free"]["full"]) == 3
+        (x["m"], x["r"])
+        for x in results
+        if x["free"]["status"] == "minimum" and len(x["free"]["full"]) == 3
     }
     summary = dict(
         cases=len(results),
@@ -137,7 +139,9 @@ def run(solver, rules):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--engine", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()

@@ -108,21 +108,74 @@ def _order(s, t, counts):
     return result
 
 
-def applies(n, k, w, l):
-    """Область дополнительной конструкции за границей равенства."""
+def _parameters(n, w):
     from .tight_layers import _prime_power
 
-    if w < 5 or w % 2 == 0 or n <= 0 or n % 8 or not w - 1 <= l <= n * (w - 1):
+    if n % (2 * w) == 0 and n >= 6 * w and (field := _prime_power(w)):
+        return w, field
+    s = w - 2
+    if n % (2 * s) == 0 and n >= 8 * s and (w - 1) & (w - 2) == 0:
+        return s, None
+    return None
+
+
+def applies(n, k, w, l):
+    """Область дополнительной конструкции за границей равенства."""
+    if w < 5 or w % 2 == 0 or n <= 0 or n % 8 not in (0, 2, 6) or not w - 1 <= l <= n * (w - 1):
         return False
-    if not n - w + 1 <= 2 * k < n - 2:
+    if not n - w + 1 + 2 * (n % 8 == 6) <= 2 * k < n - 2:
         return False
-    return bool(n % (8 * w) == 0 and _prime_power(w)) or (n % (8 * (w - 2)) == 0 and (w - 1) & (w - 2) == 0)
+    return _parameters(n, w) is not None
 
 
 def candidate(n, k, w):
-    if n != 2 * k + w - 1:
+    if n % 8 or n != 2 * k + w - 1:
         return None
     return expanded(n, k, w, w - 1)
+
+
+def _odd(s, t, affine, diff):
+    """Продолжение двух нечётных построений tight_layers по обеим степеням.
+
+    Пусть M=st нечётно. В группе порядка M объединяем ненулевые
+    разности в обратные пары. Первые ⌈(M−1)/4⌉ пар используем в плюсе,
+    последние столько же в минусе. При M≡3 mod 4 одна пара общая,
+    что стоит единицы степени сверх K₀. При этом покрытие всех разностей
+    сохраняется. Полные блоки идут из +i в −(i+d), d=1,…,h=⌊t/2⌋.
+    Для разных знаков внутри слоя достаточно блока d=1 с исправлением
+    в одном из знаков. В аффинном случае по-прежнему есть паросочетание
+    при d=0. Цикл переходит из плюса в одноимённый минус, затем в плюс
+    предыдущей копии. Метка меняется после каждого полного оборота.
+
+    В проективном случае t≥5. Для одинаковых знаков разности двух
+    полных блоков дают все смещения копий кроме ±h. Их в плюсе даём
+    непосредственно, в минусе двумя шагами ±h/2 (деление по модулю t).
+    Наборы сдвигов не пересекаются и содержат по 2s элементов, не более
+    ⌊(M−1)/4⌋ обратных пар каждый. Для цикла идём из плюса смещением
+    2 в минус и возвращаемся в следующий по порядку плюс (шаг −1
+    или −2 по копиям). Проверка путей между слоями та же, что выше.
+    """
+    size, half = s * t, t // 2
+    rank = [0] * size
+    indices = range(1, size)
+    if affine:
+        order = [sign + s * (-i % t) + i // t for i in range(size) for sign in (0, size)]
+    else:
+        reserved = half * pow(2, -1, t) % t
+
+        def priority(u):
+            step = min(u // s, t - u // s)
+            return -1 if step == half else int(step == min(reserved, t - reserved))
+
+        indices = sorted(indices, key=priority)
+        order = [v for i in range(size) for v in (i, size + (i + 2 * s) % size)]
+    index = 0
+    for u in indices:
+        if not rank[u]:
+            i, x = divmod(u, s)
+            index += 2
+            rank[u] = rank[(-i % t) * s + diff[x][0]] = index
+    return order, rank
 
 
 def expanded(n, k, w, l):
@@ -138,33 +191,34 @@ def expanded(n, k, w, l):
     последний сдвиг разных знаков только от плюса к минусу по направлению
     цикла. Все вершины получают ещё по одному ребру.
     """
-    from .tight_layers import _field, _prime_power
+    from .tight_layers import _field
 
     if not applies(n, k, w, l):
         return None
     size = n // 2
-    extra = k - (n - w + 1) // 2
-    affine = n % (8 * w) == 0 and _prime_power(w)
+    extra = k - (n - w + 1) // 2 - (n % 8 == 6)
+    s, affine = _parameters(n, w)
     if affine:
-        s = w
         add, mul = _field(w, *affine)
         neg = [row.index(0) for row in add]
         diff = [[add[y][neg[x]] for y in range(s)] for x in range(s)]
     else:
-        s = w - 2
         _, mul = _field(w - 1, 2, (w - 1).bit_length() - 1)
         inv = [0] + [row.index(1) for row in mul[1:]]
         diff = [[mul[y + 1][inv[x + 1]] - 1 for y in range(s)] for x in range(s)]
     t = size // s
-    counts = _counts(s, t)
-    order = _order(s, t, counts)
-    # Обратные пары ненулевых разностей подряд.
-    rank = [0] * s
-    index = 0
-    for i in range(1, s):
-        if not rank[i]:
-            index += 2
-            rank[i] = rank[diff[i][0]] = index
+    if t % 2:
+        order, rank = _odd(s, t, affine, diff)
+    else:
+        counts = _counts(s, t)
+        order = _order(s, t, counts)
+        # Обратные пары ненулевых разностей подряд.
+        rank = [0] * s
+        index = 0
+        for i in range(1, s):
+            if not rank[i]:
+                index += 2
+                rank[i] = rank[diff[i][0]] = index
 
     def adjacent(u, v):
         if u > v:
@@ -172,8 +226,12 @@ def expanded(n, k, w, l):
         i, x = divmod(u % size, s)
         j, y = divmod(v % size, s)
         if u < size <= v:
-            return _forward(i, j, t) or (i == j and (bool(affine) or x != y) and (y - x) % s <= extra)
+            arc = 1 <= (j - i) % t <= t // 2 if t % 2 else _forward(i, j, t)
+            return arc or (i == j and (bool(affine) or x != y) and (y - x) % s <= extra)
         d = diff[x][y]
+        if t % 2:
+            value = rank[(j - i) % t * s + d]
+            return value <= (size + 1) // 2 if u < size else value > (size - 1) // 2 - (size % 4 == 3)
         positive = rank[d] <= counts[i][i] if i == j else d < counts[i][j]
         return positive == (u < size)
 

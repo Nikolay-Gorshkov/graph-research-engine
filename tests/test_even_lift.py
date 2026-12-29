@@ -135,3 +135,19 @@ def test_extension(n, w):
         for l in (w - 1, w, 2 * w - 3):
             result = construct(n, k, w, l)
             assert result["proved"] and result["diameter"] == 2
+
+
+@pytest.mark.parametrize("s,w", [(7, 7), (9, 9), (7, 9), (15, 17)])
+@pytest.mark.parametrize("t", [5, 7])
+def test_odd_extension(s, w, t):
+    from engine.solver import construct
+
+    n = 2 * t * s
+    k = (n - w + 1) // 2 + (s * t % 4 == 3)
+    assert not even_lift.applies(n, k - 1, w, w)
+    for l in (w - 1, w, 2 * w - 3):
+        h, e = even_lift.expanded(n, k, w, l)
+        assert len(h) == n * (k - 2) // 2
+        assert len(e) == n * w * l // 2
+        record = construct(n, k, w, l)
+        assert record["proved"] and record["base_diameter"] == record["diameter"] == 2

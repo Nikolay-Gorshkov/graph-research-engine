@@ -39,6 +39,49 @@ def test_route_bound_uses_every_level():
     assert fm.minimize(p, seconds=0)["lb"] >= 4
 
 
+def test_required_returns_prove_three_steps():
+    # В каждом из пяти цилиндров 30 вершин. Снаружи 120 целей,
+    # ровно 90 путей с одним переходом и 30 с двумя. Из последних
+    # минимум 4 возвращаются при распределении 6=2+2+1+1.
+    p = Spec(5, 4, 6, 3, 5, 6)
+    assert fm._returns(6, 4) == 4
+    assert not fm._two_steps_possible(p)
+    assert fm.minimize(p, seconds=0)["minimum"] == 3
+    result = fm.minimize(p, seconds=2, edges=True)
+    assert not result["checks"] and check_graph(p, result["edges"]) == 3
+
+
+def test_mutual_omissions_apply_to_whole_cylinders():
+    # При трёх цилиндрах и M=1 полное внутреннее основание позволяет
+    # пройти к любому партнёру, но некоторые пары пропускают друг друга.
+    p = Spec(4, 3, 2, 4, 3, 1)
+    assert fm._omissions(8, 1, 2) == 32
+    assert fm._omissions(9, 1, 2) == 41
+    assert not fm._two_steps_possible(p)
+    assert fm.minimize(p, seconds=0)["minimum"] == 3
+
+
+@pytest.mark.parametrize(
+    "p,expected", [(Spec(514, 20), 3), (Spec(20, 3, 3, 13), 2), (Spec(20, 3, 3, 13, 3, 37), 2)]
+)
+def test_new_constructions_without_atlas_or_sat(p, expected, monkeypatch):
+    monkeypatch.setattr(fm, "_examples", lambda *_: {})
+    assert fm.minimize(p, seconds=0)["minimum"] == expected
+    answer = fm.minimize(p, seconds=2, edges=True)
+    assert not answer["checks"]
+    assert answer["minimum"] == check_graph(p, answer["edges"]) == expected
+
+
+def test_interrupted_cut_search_is_not_a_proof(monkeypatch):
+    from engine import free_cuts
+
+    p = Spec(12, 3, 3, 1)
+    monkeypatch.setattr(free_cuts, "_completed", False)
+    assert not free_cuts.excluded(p, deadline=0)
+    assert not free_cuts._completed
+    assert free_cuts.excluded(p)
+
+
 @pytest.mark.parametrize("p", [Spec(6, 4, 4, 2), Spec(24, 23, 5, 3), Spec(60, 59, 6, 4)])
 def test_saturation_of_mutual_omissions(p):
     deficit = p.w - 1 - p.l

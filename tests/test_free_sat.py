@@ -169,3 +169,78 @@ def test_interrupted_search(monkeypatch):
 def test_bad_target(target):
     with pytest.raises(ValueError):
         decide(Spec(4, 3), target, None)
+
+
+def test_unlimited_interruption_is_not_unsat(monkeypatch):
+    monkeypatch.setattr(Solver, "solve", lambda *_: None)
+    assert decide(Spec(4, 3), 1, None)[:2] == ("UNKNOWN", None)
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        Spec(14, 3, 2, 2),  # Внутри слоя доступно не более 12 вершин.
+        Spec(24, 5, 2, 2),  # Два перехода всегда возвращают в исходный слой.
+        Spec(16, 4, 3, 3),  # Неизбежны как минимум два возврата в среднем.
+        Spec(4, 3, 2, 2, 4, 2),  # Каждой паре копий нужно ≥6 рёбер, доступно в сумме 16 у одной.
+    ],
+)
+def test_infeasible_without_building_sat(p, monkeypatch):
+    monkeypatch.setattr(free_sat, "Solver", lambda **kw: pytest.fail("Модель здесь не нужна"))
+    assert decide(p, 2)[:2] == ("UNSAT", None)
+
+
+@pytest.mark.parametrize(
+    ("p", "target"),
+    [
+        (Spec(16, 4), 2),
+        (Spec(12, 3, 2, 2), 2),  # Точная вместимость внутри каждой копии.
+        (Spec(22, 3), 3),
+    ],
+)
+def test_free_unsat_after_symmetry(p, target):
+    assert decide(p, target, monotonic() + 10)[:2] == ("UNSAT", None)
+
+
+@pytest.mark.parametrize(
+    ("p", "target"),
+    [
+        (Spec(20, 3), 3),
+        (Spec(9, 4, 2, 1), 2),  # Точная вместимость вне копии.
+        (Spec(4, 3, 3, 2, 3, 3), 3),
+        (Spec(4, 3, 2, 4, 3, 2), 2),  # Полный цилиндр.
+    ],
+)
+def test_free_symmetry_order(p, target):
+    status, edges, detail = decide(p, target, monotonic() + 10)
+    assert status == "SAT", detail
+    _check(p, edges, target)
+    both = set(edges) | {(v, u) for u, v in edges}
+    rows = [
+        tuple((u, (u + d * j) % p.n) in both for j in range(2, p.n - 1))
+        for u in range(p.n)
+        for d in (1, -1)
+    ]
+    assert rows[0] == max(rows)
+    for count, width in ((p.w, p.n), (p.c, p.n * p.w)):
+        words = [
+            tuple((0, offset + i) in both for i in range(width))
+            for offset in range(width, width * count, width)
+        ]
+        assert words == sorted(words, reverse=True)
+
+
+def test_every_small_wheel_orbit_has_a_representative():
+    from engine.free_fallback import _graphs
+
+    p = Spec(8, 3)
+    with Solver(name="mc") as solver:
+        model = free_sat._Model(solver, p, monotonic() + 5)
+        model._symmetry()
+        for edges in _graphs(p, None):
+            images = [
+                [model.adj[(i + s * u) % p.n][(i + s * v) % p.n] for u, v in edges]
+                for i in range(p.n)
+                for s in (1, -1)
+            ]
+            assert any(solver.solve(assumptions=row) for row in images)

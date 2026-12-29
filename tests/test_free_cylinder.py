@@ -2,10 +2,11 @@
 
 from collections import Counter, deque
 from itertools import combinations, permutations, product
+from math import isqrt
 
 import pytest
 
-from engine.free_cylinder import _cyclic_packing, _ring, cylinder_bounds
+from engine.free_cylinder import _cyclic_packing, _ring, _sum_pairs, cylinder_bounds
 from engine.free_model import Spec
 
 
@@ -59,9 +60,78 @@ def test_groups_and_thresholds():
         assert _interval(128, 33, 3, l) == ((3, 3) if l < 4 else (2, 2))
     assert _interval(80, 21, 3, 1) == (3, 3)  # s = 6a-4
     assert _interval(76, 20, 3, 1)[1] > 3  # Для s = 6a-5 теорема неприменима.
-    assert _interval(126, 33, 3, 4)[1] > 2  # s не целое.
+    # s не целое, но два отражения на пару слоёв дают диаметр два.
+    assert _interval(126, 33, 3, 4) == (2, 2)
     assert _interval(6, 5, 3, 12) == (1, 1)
     assert _interval(6, 3, 3, 12) == (2, 2)
+
+
+@pytest.mark.parametrize(
+    "n,k,w,l",
+    [(10, 3, 5, 19), (17, 4, 4, 16), (20, 3, 3, 13), (21, 4, 5, 26), (30, 3, 2, 8)],
+)
+def test_difference_transitions(n, k, w, l):
+    """Строим граф из доказательства, включая нечётные остатки при W нечётном."""
+    m = n // 2
+    a = min(k, isqrt(m + 1))
+    q, rem = divmod(l, w - 1)
+    shifts = set(range(a)) | set(range(a - 1, m, a)) | {m}
+    assert len(shifts) <= q and _sum_pairs(n, k, q)
+    shifts.update(sorted(set(range(n - 1)) - shifts)[: q - len(shifts)])
+    sums = set(range(k)) if n % 2 else set(range(1, k + 1))
+    wheel = [(x, y) for x, y in combinations(range(n), 2) if (x + y) % n in sums]
+    if n % 2:
+        wheel += [(i, i + m + 1) for i in range(k // 2)]
+        cycle = [0] + [v for i in range(1, m + 1) for v in (i, n - i)]
+    else:
+        wheel += [(i, i + m) for i in range(1, k // 2 + 1)]
+        cycle = [v for i in range(0, n, 2) for v in (i, (1 - i) % n)]
+    assert set(cycle) == set(range(n))
+    assert all(tuple(sorted(e)) in wheel for e in zip(cycle, cycle[1:] + cycle[:1]))
+    edges = [(u + i * n, v + i * n) for i in range(w) for u, v in wheel]
+    for i, j in combinations(range(w), 2):
+        steps = shifts.copy()
+        delta = min(j - i, w - j + i)
+        if delta <= rem // 2 or (rem % 2 and 2 * delta == w):
+            steps.add(n - 1)
+        if j - i > w // 2:
+            i, j = j, i
+        edges.extend((n * i + u, n * j + (u + d) % n) for u in range(n) for d in steps)
+    if w % 2 and rem % 2:
+        for i in range(w):
+            j = (i + rem // 2 + 1) % w
+            edges.extend((i * n + x, j * n + (x - 1) % n) for x in range(0, n, 2))
+    assert set(Counter(i for e in edges for i in e).values()) == {k + l}
+    assert _diameter(n * w, edges) == 2
+    assert _interval(n, k, w, l) == (2, 2)
+
+
+@pytest.mark.parametrize("n,k,q", [(39, 10, 3), (58, 12, 4), (13, 4, 2), (126, 33, 2)])
+def test_repeated_prism(n, k, q):
+    from engine import prism_sums
+    from engine.prism_shifts import _sums, _width
+
+    d = _width(n, k, q)
+    chords, external = _sums(n, k, q, d) if d else prism_sums.candidate(n, k, q)
+    wheel = [(i, (i + 1) % n) for i in range(n)] + list(chords)
+    edges = [(u + i * n, v + i * n) for i in range(3) for u, v in wheel]
+    for i, j in combinations(range(3), 2):
+        edges.extend((n * i + u, n * (j - 1) + v) for u, v in external)
+    assert set(Counter(i for e in edges for i in e).values()) == {k + 2 * q}
+    assert _diameter(n * 3, edges) == 2
+    assert _interval(n, k, 3, 2 * q) == (2, 2)
+
+
+def test_three_steps_and_even_layers():
+    for n, k, q in ((20, 3, 4), (32, 4, 4), (31, 4, 4)):
+        sums = range(k) if n % 2 else range(1, k + 1)
+        end = (n - k + 1) // 2
+        shifts = set(range(k // 2, end, k)) | {end}
+        assert len(shifts) <= q
+        assert {(b + sign * x) % n for b, x, sign in product(sums, shifts, (-1, 1))} == set(range(n))
+        assert _interval(n, k, 2, q)[1] <= 3
+    k = 10**30
+    assert _interval(2 * k + 7, k, 8, 7)[0] >= 3
 
 
 def test_mod_four():

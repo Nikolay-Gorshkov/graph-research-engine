@@ -104,8 +104,7 @@ def test_radix():
 def test_rulers():
     for k in range(6, 35):
         for odd in range(2 - k % 2):
-            s = k // 2
-            m = (s * s - (s % 2 == 0) + 1) if odd else (k + 1) ** 2 // 4 - 1
+            m = (k + 1) ** 2 // 4 - 1
             assert not wheel._ruler_width(2 * m + odd + 2, k)
             for x in sorted({k, k + 1, (m + k) // 2, m - 1, m}):
                 n = 2 * x + odd
@@ -119,6 +118,44 @@ def test_rulers():
                     for x in row:
                         reached |= bits[x]
                     assert reached == full
+
+
+def test_wichmann():
+    # Check every successful arithmetic test near the old frontier.
+    for k in range(7, 37):
+        for m in range((k + 1) ** 2 // 4, k * (k - 1) // 2 + 1):
+            params = wheel._wichmann(2 * m, k)
+            if params is None:
+                continue
+            marks = wheel._wichmann_marks(m, k, *params)
+            assert len(marks) == k and marks == sorted(set(marks))
+            assert {x - y for x in marks for y in marks} == set(range(-m, m + 1))
+
+
+@pytest.mark.parametrize(
+    "n,k", [(44, 8), (45, 8), (58, 9), (72, 10), (73, 10), (158, 15), (225, 18), (276, 20)]
+)
+def test_wichmann_witness(n, k):
+    assert not wheel._ruler_width(n, k)
+    assert _bounds(n, k) == (2, 2)
+    assert _diameter(_check(n, k, wheel.wheel_chords(n, k))) == 2
+
+
+def test_strict_moore():
+    for k in (3, 7, 57):
+        assert wheel._strict_moore(k * k + 1, k) is None
+    for k in (4, 6, 16, 30, 50, 100):
+        assert wheel._strict_moore(k * k + 1, k).lo == 3
+        assert wheel._strict_moore(k * k, k).lo == 3
+        assert bool(wheel._strict_moore(k * k - 1, k)) == (6 <= k <= 50)
+        assert wheel._strict_moore(k * k - 2, k) is None
+    for k in (3, 4, 5, 7, 12, 100):
+        n = k * k + 1
+        for depth in range(3, 14):
+            n += k * (k - 1) ** (depth - 1)
+            assert wheel._strict_moore(n, k).lo == depth + 1
+            assert wheel._strict_moore(n - k, k) is None
+            assert wheel._strict_moore(n + k, k) is None
 
 
 def test_binary_completion():
@@ -207,3 +244,29 @@ def test_large_parameters():
     for n, k in [(9, 3), (6, 6), (7, 2)]:
         with pytest.raises(ValueError):
             wheel.wheel_chords(n, k)
+
+
+def test_clique_family():
+    # Every small D≤3 prediction is tested on its complete witness by BFS.
+    for k in range(4, 10):
+        for n in range(k * k - 1, 4 * (k + 1) ** 3 // 27 + k + 2):
+            if k * n % 2 or not wheel._clique_count(n, k):
+                continue
+            rows = _check(n, k, wheel.wheel_chords(n, k))
+            assert _diameter(rows) == 3
+            assert _bounds(n, k)[1] == 3
+    for k in range(6, 70):
+        t = 2 * (k + 1) // 3
+        h = t * (k + 1 - t) + 1
+        assert wheel._clique_count(t * h, k) == h
+        assert _bounds(t * h, k)[1] == 3
+        # No largest clique can supply h−1 endpoints above this threshold.
+        limit = max(u * (u * (k + 1 - u) + 1) for u in range(2, k + 1))
+        assert not wheel._clique_count(limit + 1, k)
+
+
+def test_clique_upper_boundary():
+    for k in (6, 9, 12):
+        t = 2 * (k + 1) // 3
+        n = t * (t * (k + 1 - t) + 1)
+        assert _diameter(_check(n, k, wheel.wheel_chords(n, k))) == 3

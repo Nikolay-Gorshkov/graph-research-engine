@@ -58,3 +58,27 @@ def test_free_pair_exclusion():
                     rows[u] |= balls[v]
             assert min(rows) < 4095
     assert (wheels, survivors, checked) == (3326, 24, 2832)
+
+
+def test_girth_branching():
+    """Сверяем отсечение коротких циклов с полным набором из независимого обхода."""
+    from engine.free_factors import _long_cycles, _profiles, _total
+
+    full = set()
+    for edges in _graphs(p=Spec(12, 3), deadline=None):
+        neighbors = [set() for _ in range(12)]
+        for x, y in edges:
+            neighbors[x].add(y)
+            neighbors[y].add(x)
+        if all(
+            len({i} | row | set().union(*(neighbors[x] for x in row))) == 10
+            for i, row in enumerate(neighbors)
+        ):
+            full.add(
+                tuple(next(iter(row - {(i - 1) % 12, (i + 1) % 12})) for i, row in enumerate(neighbors))
+            )
+    filtered = list(_long_cycles())
+    assert len(filtered) == len(full) == 24
+    assert set(filtered) == full
+    assert _total() == 3326
+    assert _profiles() == {(): 3302, (3, 9): 12, (4, 8): 12}

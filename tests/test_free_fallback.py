@@ -1,7 +1,7 @@
 """Независимый перебор малых множеств рёбер и проверка свободных оснований."""
 
 from collections import Counter
-from itertools import combinations
+from itertools import combinations, permutations
 
 import pytest
 
@@ -143,3 +143,52 @@ def test_deadline_before_and_during_enumeration(monkeypatch):
     monkeypatch.setattr(fallback, "monotonic", lambda: next(ticks))
     assert fallback.decide(p, 2, 60.0)[:2] == ("UNKNOWN", None)
     assert fallback.decide(p, 2, None)[:2] == ("UNSAT", None)
+
+
+def test_packing_matches_direct_permutations():
+    possible = []
+    for graph in fallback._graphs(Spec(6, 3), None):
+        missing = set(combinations(range(6), 2)) - set(graph)
+        feasible = any(
+            all(tuple(sorted((image[x], image[y]))) not in missing for x, y in missing)
+            for image in permutations(range(6))
+        )
+        possible.append(feasible)
+        edges = fallback._partners(6, graph, None)
+        assert (edges is not None) == feasible
+        if edges is not None:
+            assert check_graph(Spec(6, 3, 2, 1), edges) == 2
+    assert Counter(possible) == {True: 3, False: 1}
+
+
+def test_packing_skips_isomorphic_bases(monkeypatch):
+    graphs = fallback._graphs
+    seen = 0
+
+    def counted(base, deadline):
+        nonlocal seen
+        assert base == Spec(5, 4, 2, 1)
+        for graph in graphs(base, deadline):
+            seen += 1
+            yield graph
+
+    monkeypatch.setattr(fallback, "_graphs", counted)
+    assert fallback.decide(Spec(5, 4, 2, 1, 2, 1), 2, None)[:2] == ("UNSAT", None)
+    assert seen == 1
+    # Контроль без сокращения по изоморфизму всех 5! соединений двух клик.
+    assert Counter(fallback._partners(10, g, None) is None for g in graphs(Spec(5, 4, 2, 1), None)) == {
+        True: 120
+    }
+
+
+def test_impossible_list_size_does_not_imply_unsat():
+    n = 10**30
+    assert fallback.decide(Spec(n, n - 1), 1, None)[:2] == ("UNKNOWN", None)
+    assert fallback.decide(Spec(n, 3), 2, None)[:2] == ("UNSAT", None)
+
+
+def test_deadline_while_making_cycle(monkeypatch):
+    ticks = iter(range(100))
+    monkeypatch.setattr(fallback, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(fallback, "_factors", lambda *_: pytest.fail("Цикл должен быть прерван"))
+    assert fallback.decide(Spec(10000, 3), 20, 4)[:2] == ("UNKNOWN", None)

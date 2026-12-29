@@ -24,39 +24,63 @@ a±i и a±i+1, где знак фиксирован. Чтобы за два ш�
 
 from collections import Counter
 from functools import cache
+from math import comb, prod
 
 from .free_model import Spec
 
 
-def _matchings(left: tuple[int, ...]):
-    """Паросочетания из хорд. Каждая ветвь фиксирует партнёра наименьшей вершины."""
-    if not left:
-        yield ()
-        return
-    u = left[0]
-    for i, v in enumerate(left[1:], 1):
-        if 1 < v - u < 11:
-            for tail in _matchings(left[1:i] + left[i + 1 :]):
-                yield ((u, v),) + tail
+def _total():
+    """Подсчёт всех колёс по включениям и исключениям.
+
+    У j непересекающихся рёбер пути на n вершинах есть C(n−j,j)
+    размещений, поскольку после сжатия каждого ребра выбираем j позиций.
+    Для цикла различаем случаи без замыкающего ребра и с ним. Остальные
+    12−2j вершин можно разбить на пары (11−2j)!! способами.
+    """
+    total = 0
+    for j in range(7):
+        placements = comb(12 - j, j) + (comb(11 - j, j - 1) if j else 0)
+        total += (-1) ** j * placements * prod(range(1, 12 - 2 * j, 2))
+    return total
+
+
+def _long_cycles():
+    """Оставляет ровно колёса без треугольников и четырёхциклов.
+
+    Если в коротком цикле одна хорда, её длина вдоль обода 2 или 3.
+    Если их две, они чередуются с двумя рёбрами обода. Достаточно
+    при добавлении хорды сверить соседей обоих концов с уже выбранными
+    парами. Отброшенная ветвь не допускает внутреннего шара размера 10.
+    """
+    rim = [{(i - 1) % 12, (i + 1) % 12} for i in range(12)]
+    partner = [-1] * 12
+
+    def extend(left):
+        if not left:
+            yield tuple(partner)
+            return
+        i = left[0]
+        for j, v in enumerate(left[1:], 1):
+            if 4 <= v - i <= 8 and all(partner[x] not in rim[v] for x in rim[i]):
+                partner[i], partner[v] = v, i
+                yield from extend(left[1:j] + left[j + 1 :])
+                partner[i] = partner[v] = -1
+
+    yield from extend(tuple(range(12)))
 
 
 def _profiles():
-    counts = Counter()
-    for chords in _matchings(tuple(range(12))):
-        adj = [{(i - 1) % 12, (i + 1) % 12} for i in range(12)]
-        for u, v in chords:
-            adj[u].add(v)
-            adj[v].add(u)
+    counts = Counter({(): _total()})
+    for partner in _long_cycles():
+        counts[()] -= 1
+        adj = [{(i - 1) % 12, (i + 1) % 12, j} for i, j in enumerate(partner)]
         left = set(range(12))
         far = []
         for i, row in enumerate(adj):
             missing = left - {i} - row - set().union(*(adj[u] for u in row))
             if len(missing) != 2:
-                break
+                return None
             far.append(missing)
-        if len(far) != 12:
-            counts[()] += 1
-            continue
         cycles = []
         while left:
             cycle = [left.pop()]
@@ -70,6 +94,9 @@ def _profiles():
             big = max(cycles, key=len)
             if any(adj[v].intersection(big) != {big[i - 3], big[(i + 3) % 8]} for i, v in enumerate(big)):
                 return None
+        elif lengths.count(3) != 1:
+            # Для непредвиденного профиля требуется новое обоснование.
+            return None
         # В треугольнике F каждая пара по определению отсутствует в колесе.
         counts[lengths] += 1
     return counts

@@ -1,8 +1,8 @@
 """Минимальный диаметр при свободном выборе всех предыдущих уровней."""
 
 import json
+import re
 from collections import defaultdict
-from dataclasses import asdict
 from functools import lru_cache
 from math import isfinite
 from pathlib import Path
@@ -17,6 +17,52 @@ from .free_wheel import wheel_bounds
 from .free_witness import check_graph
 
 
+def _returns(quota, others):
+    """Минимум суммы xᵢ(xᵢ−1) при Σxᵢ=quota по остальным копиям."""
+    q, r = divmod(quota, others)
+    return others * q * (q - 1) + 2 * r * q
+
+
+def _omissions(width, quota, others):
+    """Минимум числа пар без перехода с обеих сторон на одну копию.
+
+    При e рёбрах между двумя копиями не менее max(0,width−e) вершин
+    каждой копии не имеют соседа в другой. Каждая пара таких вершин
+    требует двух переходов, возможно через более высокий уровень.
+    По всем остальным копиям сумма нехваток не меньше width*(others−quota).
+    Минимизируем сумму квадратов целочисленных нехваток, как в §3.4.
+    """
+    if quota >= others:
+        return 0
+    q, r = divmod(width * (others - quota), others)
+    return others * q * q + (2 * q + 1) * r
+
+
+def _two_steps_possible(p: Spec) -> bool:
+    """Необходимое условие диаметра два для цилиндра и блока.
+
+    Считаем упорядоченные пути по средней вершине. За два шага
+    без немедленного возврата есть L(L−1) вариантов на вершину
+    с двумя переходами. Если из средней вершины xᵢ рёбер ведут в слой i,
+    то Σxᵢ(xᵢ−1) путей обязаны вернуться в исходный слой. Минимум даёт
+    максимально ровное распределение квоты. То же верно для цилиндров.
+
+    Сначала вычитаем возможности без двойных переходов. Даже отдавая
+    остальные пути самым нужным целям, внутри цилиндра останется
+    не меньше residual непокрытых пар на колесо. При объединении
+    уровней считаем в масштабе целого цилиндра без округления средних.
+    """
+    own = p.n * max(0, p.n - 1 - p.k * p.k)
+    other = max(_omissions(p.n, p.l, p.w - 1), p.n * (p.n * (p.w - 1) - p.l * (1 + 2 * p.k)))
+    pairs = p.n * p.l * (p.l - 1)
+    residual = max(0, other + max(own, p.n * _returns(p.l, p.w - 1)) - pairs)
+    if p.c == 1:
+        return residual == 0
+    span = p.n * p.w
+    outside = max(_omissions(span, p.m, p.c - 1), span * (span * (p.c - 1) - p.m * (1 + 2 * (p.k + p.l))))
+    return outside + max(p.w * residual, span * _returns(p.m, p.c - 1)) <= span * p.m * (p.m - 1)
+
+
 def _route_bound(p: Spec) -> int:
     """Обобщение §4.1 на пути любой длины без немедленного возврата.
 
@@ -24,6 +70,12 @@ def _route_bound(p: Spec) -> int:
     старшем уровне. Для трёх и более копий после второго перехода
     разрешаем оба варианта, заведомо расширяя множество возможных целей.
     """
+    if p.stage == 1:
+        return rules.moore(p.n, p.k)
+    if p.degree == p.size - 1:
+        return 1
+    if _two_steps_possible(p):
+        return 2
     quotas = (p.k, p.l, p.m)[: p.stage]
     copies = (1, p.w, p.c)
     counts = (p.n - 1, p.n * (p.w - 1), p.n * p.w * (p.c - 1))
@@ -56,7 +108,9 @@ def _route_bound(p: Spec) -> int:
                 if multiple:
                     targets = targets - 1 if copies[new_top] == 2 else 2 * targets - 1
                 available[targets] += ways
-        if all(sum(v for m, v in available.items() if m & mask) >= n for mask, n in need.items()):
+        if depth >= 3 and all(
+            sum(v for m, v in available.items() if m & mask) >= n for mask, n in need.items()
+        ):
             return depth
         states = following
 
@@ -81,12 +135,26 @@ def _inherit(p: Spec) -> Bound | None:
     return Bound(None, best.hi + 1, f"Переход между любыми копиями за шаг. Основание: {best.reason}")
 
 
+def _settled(limits):
+    """Более дорогие оценки избыточны, когда уже есть обе границы."""
+    lo, hi = 0, None
+    for bound in limits:
+        if bound.lo is not None and bound.lo > lo:
+            lo = bound.lo
+        if bound.hi is not None and (hi is None or bound.hi < hi):
+            hi = bound.hi
+    # Противоречие тоже передаём в minimize для явного сообщения об ошибке.
+    return hi is not None and lo >= hi
+
+
 def _formulae(p: Spec) -> list[Bound]:
     if p.degree == p.size - 1:
         return [Bound(1, 1, "Полный граф")]
     if 2 * p.degree >= p.size - 1:
         return [Bound(2, 2, "У каждой несмежной пары есть общий сосед")]
     direct = (wheel_bounds, cylinder_bounds, block_bounds)[p.stage - 1](p)
+    if _settled(direct):
+        return direct
     # Вдоль кратчайшего пути замкнутые окрестности каждой третьей
     # вершины не пересекаются. Все допустимые графы связны (§1.2).
     direct.append(
@@ -100,10 +168,16 @@ def _formulae(p: Spec) -> list[Bound]:
 def bounds(p: Spec) -> list[Bound]:
     """Доказательства, не требующие поиска конкретного графа."""
     limits = _formulae(p)
+    if _settled(limits):
+        return limits
     moore = rules.moore(p.size, p.degree)
     limits.append(Bound(moore, None, "Граница Мура"))
+    if _settled(limits):
+        return limits
     if p.stage > 1 and (value := _route_bound(p)) > moore:
         limits.append(Bound(value, None, "Подсчёт путей по типам переходов и целям"))
+        if _settled(limits):
+            return limits
     if p.stage < 3 and p.size <= 256:
         # При cap=None и h=None старая процедура не отбрасывает ни одного
         # колеса по диаметру. Из реестра Q не переносим никаких результатов.
@@ -114,16 +188,22 @@ def bounds(p: Spec) -> list[Bound]:
     return limits
 
 
-@lru_cache(maxsize=1)
-def _examples():
-    """Используем только рёбра из прежних опытов. Числа D и поля Q не используем."""
-    path = Path(__file__).resolve().parents[1] / "research" / "inputs" / "witness357.jsonl"
+@lru_cache(maxsize=2)
+def _examples(block=False):
+    """Индекс по параметрам. Сами рёбра декодируем только по запросу."""
+    filename = "free_blocks.jsonl" if block else "witness357.jsonl"
+    path = Path(__file__).resolve().parents[1] / "research" / "inputs" / filename
     examples = {}
     if path.is_file():
-        with path.open(encoding="utf-8") as records:
-            for record in map(json.loads, records):
-                key = Spec(*(record[k] for k in "nkwl"))
-                examples[key] = record["chords"], record["external"]
+        prefix = re.compile(rb'^\{"n":(\d+),"k":(\d+),"w":(\d+),"l":(\d+),')
+        with path.open("rb") as records:
+            for line in records:
+                if not block and (match := prefix.match(line)):
+                    key = tuple(map(int, match.groups()))
+                else:
+                    record = json.loads(line)
+                    key = tuple(record["params"]) if block else tuple(record[k] for k in "nkwl")
+                examples[key] = line
     return examples
 
 
@@ -159,7 +239,6 @@ def _paired_block(p):
 
 def _candidates(p, target, deadline):
     from .free_joint import joint_edges
-    from .free_seed import candidates
 
     if (graph := joint_edges(p)) is not None:
         yield graph, "Конструкция из двух групп по приложению В"
@@ -171,12 +250,26 @@ def _candidates(p, target, deadline):
     if p.stage == 3:
         if (graph := _paired_block(p)) is not None:
             yield graph, "Проверенная конструкция главы 4"
+        if line := _examples(True).get((p.n, p.k, p.w, p.l, p.c, p.m)):
+            yield [tuple(e) for e in json.loads(line)["edges"]], "Проверенный граф из free_blocks.jsonl"
     elif p.size <= 256:
-        from . import _native, solver
+        if line := _examples().get((p.n, p.k, p.w, p.l)):
+            sample = json.loads(line)
+            graph = _expand(p, sample["chords"], sample["external"])
+            yield graph, "Повторно проверенный граф из witness357.jsonl"
+    if p.stage == 1:
+        from .free_wheel import wheel_chords
 
-        if (sample := _examples().get(p)) is not None:
-            yield _expand(p, *sample), "Повторно проверенный граф из witness357.jsonl"
+        yield _expand(p, wheel_chords(p.n, p.k), ()), "Конструкция колеса по квотам"
+    elif 2 * p.k < p.n - 1:
+        from .free_pairs import pair_edges
+
+        if (graph := pair_edges(p)) is not None:
+            yield graph, "Парные конструкции между колёсами"
+    if p.stage < 3 and p.size <= 256:
         if p.stage == 2:
+            from . import solver
+
             built = solver.construct(p.n, p.k, p.w, p.l, include_edges=True, free_base=True)
             if built["status"] == "verified":
                 yield (
@@ -186,6 +279,8 @@ def _candidates(p, target, deadline):
         # Цикл даёт D(H) ≤ ⌊N/2⌋ для любого H. Используем лишь примеры из ядра.
         ms = 35 if deadline is None else min(35, int(250 * (deadline - monotonic())))
         if ms >= 1:
+            from . import _native
+
             found = _native.search(
                 p.n,
                 p.k,
@@ -204,28 +299,43 @@ def _candidates(p, target, deadline):
                 yield _expand(p, found["chords"], found["external"]), "Проверенный пример из ядра GRE"
     if p.size > 256:
         return
+    from .free_seed import candidates
+
     for edges in candidates(p):
         yield edges, "Проверенная конструкция по квотам"
 
 
-def _threshold(p, target, deadline):
-    from . import free_fallback, free_sat
+def _finite_check(p, target):
+    """Есть ли специальная конечная проверка именно для этого порога?"""
+    if p.n == 12 and p.k == 3 and p.c == 1:
+        if (p.w, p.l, target) == (2, 2, 2):
+            return "factors"
+        if (p.w, p.l, target) == (3, 1, 3):
+            return "cuts"
+    return None
 
+
+def _threshold(p, target, deadline):
     # Две конечные проверки исключают порог для всех колёс. Они не
     # переносят нижнюю оценку старой серии Q на более широкий класс.
-    if p == Spec(12, 3, 2, 2) and target == 2:
+    kind = _finite_check(p, target)
+    if kind == "factors":
         from . import free_factors
 
-        if (deadline is None or deadline - monotonic() >= 0.02) and free_factors.excluded(p):
-            return "UNSAT", None, "Перебраны все 3326 колёс и проверены циклы дальних пар"
-    if p == Spec(12, 3, 3, 1) and target == 3:
+        if (deadline is None or deadline - monotonic() >= 0.001) and free_factors.excluded(p):
+            return "UNSAT", None, "Из 3326 колёс выделены 24 без коротких циклов и проверены дальние пары"
+    if kind == "cuts":
         from . import free_cuts
 
-        if (deadline is None or deadline - monotonic() >= 0.6) and free_cuts.excluded(p):
+        if free_cuts.excluded(p, deadline):
             return "UNSAT", None, "Проверены разрезы и биекции на всех 196 классах колёс"
+    from . import free_sat
+
     answer, edges, reason = free_sat.decide(p, target, deadline)
     if answer != "UNKNOWN" or (deadline is not None and monotonic() >= deadline):
         return answer, edges, reason
+    from . import free_fallback
+
     verdict, edges, detail = free_fallback.decide(p, target, deadline)
     return verdict, edges, f"{reason}. {detail}"
 
@@ -265,6 +375,10 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
                     hi, high_reason = d, source
             if not pending() or not time_left():
                 break
+            # Для оставшегося порога есть полный перебор по классам.
+            # Сразу проверим его вместо повторного эвристического поиска.
+            if witness is not None and hi == lo + 1 and _finite_check(p, lo):
+                break
 
     while pending() and time_left():
         # При уже известном оптимуме это запрос лишь на выдачу графа.
@@ -291,7 +405,7 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
     result = dict(
         stage=p.stage,
         scope="free",
-        params=asdict(p),
+        params=dict(n=p.n, k=p.k, w=p.w, l=p.l, c=p.c, m=p.m),
         minimum=lo if lo == hi else None,
         proved=lo == hi,
         lb=lo,

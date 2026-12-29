@@ -9,8 +9,11 @@
 
 Поэтому каждый x в X имеет соседа в U, иначе доступно не более трёх y.
 Если этот сосед u единственный, каждый вид пути должен дать по три цели.
-Партнёры x в C и u в B тогда имеют всех трёх соседей в противоположной
-половине своего слоя. Эти требования симметричны для обеих половин.
+Поэтому партнёры обеих вершин x и u изолированы каждый в своей
+половине. Действительно, партнёр x в C смежен с тремя партнёрами
+вершин Y, а партнёр u в B — с тремя вершинами Y. Отсюда признак
+force применяется к обоим концам любого ребра разреза, на котором
+хотя бы один конец имеет ровно одного соседа за разрезом.
 
 Для i в U и x в X от x до партнёра i в V нужен ровно один переход.
 Если в A от x до i больше двух шагов, переход обязан быть средним,
@@ -19,6 +22,14 @@
 Для двух вершин U на внутреннем расстоянии больше трёх единственный
 способ сократить его до трёх проходит через смежные образы в V.
 Вершины разных половин не могут сократить расстояние таким способом.
+
+Каждое требование к образу i задаётся множеством вершин, хотя бы
+с одним из образов которых он должен быть смежен. Если пересечение
+этих множеств пусто, одного соседа недостаточно. Два соседа в своей
+половине — максимум, так как хотя бы один находится за разрезом.
+Поэтому число таких требований к степени два не выше числа вершин
+степени два у партнёра. Число изолированных образов заключено между
+числом вынужденных образов и числом вершин без требований смежности.
 
 Перебираем все хорды с точностью до симметрий цикла. Для каждого колеса
 удаляем разбиения без допустимого партнёра для одной из половин.
@@ -30,6 +41,7 @@
 
 from functools import cache
 from itertools import combinations, permutations
+from time import monotonic
 
 from .free_model import Spec
 
@@ -37,121 +49,239 @@ _V = frozenset(range(12))
 _I = range(6)
 
 
-def _wheels(left=_V, chords=()):
-    if not left:
-        # Хорды упорядочены по меньшему концу.
-        for sign in (-1, 1):
-            for shift in _V:
-                image = [(sign * i + shift) % 12 for i in range(12)]
-                if tuple(sorted(tuple(sorted((image[x], image[y]))) for x, y in chords)) < chords:
-                    return
-        yield chords
-        return
-    x = min(left)
-    for y in left - {x, x + 1, x + 11}:
-        yield from _wheels(left - {x, y}, chords + ((x, y),))
+def _wheels():
+    """Каждый класс представлен лексикографически первым набором хорд.
+
+    Его первая хорда (0,t) реализует наименьшее расстояние t вдоль цикла.
+    Для сравнения достаточно поворотов и отражений, переводящих такую же
+    короткую хорду в (0,t). У антипода допустимы обе ориентации.
+    """
+    for t in range(2, 7):
+
+        def extend(left, chords):
+            if left:
+                x = min(left)
+                for y in left:
+                    if t <= y - x <= 12 - t:
+                        yield from extend(left - {x, y}, chords + ((x, y),))
+                return
+            for x, y in chords:
+                for start, end in ((x, y), (y, x)):
+                    if (end - start) % 12 != t:
+                        continue
+                    for origin, sign in ((start, 1), (end, -1)):
+                        if origin == 0 and sign == 1:
+                            continue
+                        image = [(sign * (v - origin)) % 12 for v in range(12)]
+                        if (
+                            tuple(
+                                sorted(
+                                    (min(image[a], image[b]), max(image[a], image[b])) for a, b in chords
+                                )
+                            )
+                            < chords
+                        ):
+                            return
+            yield chords
+
+        yield from extend(_V - {0, t}, ((0, t),))
 
 
-def _profiles(chords):
-    g = [{(i - 1) % 12, (i + 1) % 12} for i in _V]
+def _partitions():
+    """В каждом числе один бит на разрез 6+6 с нулём в первой половине."""
+    cuts = [frozenset((0, *rest)) for rest in combinations(range(1, 12), 5)]
+    membership = [sum(1 << t for t, u in enumerate(cuts) if i in u) for i in range(12)]
+    across = [[a ^ b for b in membership] for a in membership]
+    return cuts, across, (1 << len(cuts)) - 1
+
+
+def _profiles(chords, data=None):
+    halves, across, all_cuts = data or _partitions()
+    g = [{(i - 1) % 12, (i + 1) % 12} for i in range(12)]
     for x, y in chords:
         g[x].add(y)
         g[y].add(x)
-    far = [_V - {i} - g[i] - set.union(*(g[j] for j in g[i])) for i in _V]
-    distant = [far[i].intersection(*(far[j] for j in g[i])) for i in _V]
+    far = [_V - {i} - g[i] - set.union(*(g[j] for j in g[i])) for i in range(12)]
+    distant = [far[i].intersection(*(far[j] for j in g[i])) for i in range(12)]
 
-    def profile(u, x):
-        def row(vertices):
-            return tuple(i for i, v in enumerate(sorted(u)) if v in vertices)
+    # Для i и j единицы across[i][j] означают, что разрез их разделяет.
+    candidates = all_cuts
+    single, isolated = [], []
+    for i, row in enumerate(g):
+        a, b, c = (across[i][v] for v in row)
+        isolated.append(a & b & c)
+        some = a | b | c
+        single.append(some & ~(a & b | a & c | b & c))
+        candidates &= some
+        for j in distant[i]:
+            candidates &= ~across[i][j]
+    forced, vacant = [], []
+    for i, row in enumerate(g):
+        mask = single[i]
+        for j in row:
+            mask |= single[j] & across[i][j]
+        forced.append(mask)
+        free = 0 if distant[i] else candidates
+        for j in far[i]:
+            free &= ~across[i][j]
+        vacant.append(free)
+        candidates &= free | ~mask
 
+    def profile(u, x, bit):
+        index = {v: i for i, v in enumerate(sorted(u))}
         rows = []
-        for i in sorted(u):
-            opposite = g[i] & x
-            if not opposite or distant[i] & x:
-                return None
-            force = len(opposite) == 1 or any(len(g[j] & u) == 1 for j in opposite)
-            if force and far[i] & x:
-                return None
-            needs = tuple(row(g[j]) for j in far[i] & x) + tuple(row({j}) for j in distant[i])
-            rows.append((row(g[i]), needs, force))
+        for i in index:
+            neighbors = tuple(index[j] for j in g[i] if j in u)
+            needs = tuple(tuple(index[k] for k in g[j] if k in u) for j in far[i] & x)
+            needs += tuple((index[j],) for j in distant[i])
+            rows.append((neighbors, needs, bool(forced[i] & bit)))
         return tuple(rows)
 
-    cuts = {}
-    for rest in combinations(range(1, 12), 5):
-        u = frozenset((0, *rest))
+    # Три счётчика для каждой половины до перечисления конкретных образов.
+    # Изолированные образы требуются всем вынужденным вершинам и возможны
+    # только у вершин без требований смежности.
+    def counters(u, bit):
+        f = q = h = 0
+        for i in u:
+            f += bool(forced[i] & bit)
+            q += bool(isolated[i] & bit)
+            h += bool(vacant[i] & bit)
+        return f, q, h
+
+    first = {}
+    while candidates:
+        bit = candidates & -candidates
+        candidates ^= bit
+        u = halves[bit.bit_length() - 1]
         x = _V - u
-        if (a := profile(u, x)) and (b := profile(x, u)):
-            cuts[u], cuts[x] = a, b
+        first[u] = (counters(u, bit), bit)
+        first[x] = (counters(x, bit), bit)
+    kinds = {keys for keys, _ in first.values()}
+    surviving = {key for key in kinds if any(_compatible(key, other) for other in kinds)}
+    cuts = {}
+    for u, (keys, bit) in first.items():
+        if keys in surviving and first[_V - u][0] in surviving:
+            cuts[u] = profile(u, _V - u, bit)
     return g, cuts
 
 
-@cache
-def _proof():
+def _limits(profile):
+    """Требования к степеням партнёров внутри их половины."""
+    forced = isolated = empty = two = need_two = 0
+    for row, needs, force in profile:
+        forced += force
+        isolated += not row
+        empty += not needs
+        two += len(row) == 2
+        if len(needs) > 1 and not set(needs[0]).intersection(*needs[1:]):
+            need_two += 1
+    return forced, isolated, empty, two, need_two
+
+
+def _compatible(u, v):
+    # На первом проходе известны только требования к изолированным образам.
+    if not (u[0] <= v[1] <= u[2] and v[0] <= u[1] <= v[2]):
+        return False
+    return len(u) == 3 or (u[3] >= v[4] and v[3] >= u[4])
+
+
+def _proof(deadline=None):
     # Каждый бит отвечает одной из 6! биекций двух нумерованных половин.
     perms = list(permutations(_I))
-    inv = {p: i for i, p in enumerate(perms)}
-    inverse = [inv[tuple(p.index(j) for j in _I)] for p in perms]
-    maps = [[sum(1 << t for t, p in enumerate(perms) if p[i] == j) for j in _I] for i in _I]
+    forward = [[sum(1 << t for t, p in enumerate(perms) if p[i] == j) for j in _I] for i in _I]
+    # Обратная биекция переводит i в j тогда и только тогда, когда прямая j в i.
+    maps = forward, list(zip(*forward))
 
     @cache
-    def support(i, j, neighbors, needs, force):
-        if force and neighbors:
-            return 0
-        mask = maps[i][j]
-        for group in needs:
-            some = 0
-            for x in group:
-                for y in neighbors:
-                    some |= maps[x][y]
-            mask &= some
-        return mask
+    def support(back, i, needs, force, rows):
+        table = maps[back]
+        choices = 0
+        for j, neighbors in enumerate(rows):
+            if (force and neighbors) or (needs and not neighbors):
+                continue
+            mask = table[i][j]
+            for group in needs:
+                some = 0
+                for x in group:
+                    for y in neighbors:
+                        some |= table[x][y]
+                mask &= some
+            choices |= mask
+        return choices
 
     @cache
-    def directed(a, b):
-        mask = (1 << len(perms)) - 1
-        for i, (_, needs, force) in enumerate(a):
-            mask &= sum(support(i, j, row, needs, force) for j, (row, _, _) in enumerate(b))
-            if not mask:
-                break
-        return mask
-
-    @cache
-    def reverse(mask):
-        return sum(1 << j for i, j in enumerate(inverse) if mask >> i & 1)
-
     def possible(a, b):
-        mask = directed(a, b)
-        return mask and mask & reverse(directed(b, a))
+        mask = (1 << len(perms)) - 1
+        for back, source, target in ((False, a, b), (True, b, a)):
+            rows = tuple(item[0] for item in target)
+            for i, (_, needs, force) in enumerate(source):
+                if needs or force:
+                    mask &= support(back, i, needs, force, rows)
+                    if not mask:
+                        return 0
+        return mask
 
+    data = _partitions()
     checked = survivors = 0
     for chords in _wheels():
+        if deadline is not None and monotonic() >= deadline:
+            return checked, survivors, False
         checked += 1
-        g, cuts = _profiles(chords)
-        while cuts:
-            active = {u for u in cuts if any(possible(cuts[u], b) for b in cuts.values())}
-            if len(active) == len(cuts):
-                break
-            cuts = {u: cuts[u] for u in active if _V - u in active}
+        g, cuts = _profiles(chords, data)
+        caps = {u: _limits(a) for u, a in cuts.items()}
+        # Удаление взаимно. Если у одной половины нет партнёра, весь
+        # разрез невозможен. Для второго прохода требуем конкретную биекцию.
+        for precise in (False, True):
+            while cuts:
+                active = {
+                    u
+                    for u in cuts
+                    if any(
+                        _compatible(caps[u], caps[v]) and (not precise or possible(cuts[u], cuts[v]))
+                        for v in cuts
+                    )
+                }
+                if len(active) == len(cuts):
+                    break
+                cuts = {u: cuts[u] for u in active if _V - u in active}
         if not cuts:
             continue
         survivors += 1
         limit = max(sum(len(g[i] - u) for i in u) for u in cuts)
-        for u, a in cuts.items():
-            for v, b in cuts.items():
-                mask = possible(a, b)
+        targets = {v: [sum(1 << y for y in g[j] - v) for j in sorted(v)] for v in cuts}
+        # Достаточно неупорядоченных пар половин. Перестановка слоёв
+        # заменяет биекцию обратной, а матрицу покрытия транспонирует.
+        halves = list(cuts)
+        for t, u in enumerate(halves):
+            source = sorted(u)
+            rows = [tuple(i for i, v in enumerate(source) if v in g[x]) for x in _V - u]
+            for v in halves[t:]:
+                mask = possible(cuts[u], cuts[v])
                 while mask:
                     bit = mask & -mask
                     mask ^= bit
                     p = perms[bit.bit_length() - 1]
-                    match = dict(zip(sorted(u), (sorted(v)[j] for j in p), strict=True))
-                    missing = sum(
-                        not any(match[i] in g[y] for i in g[x] & u) for x in _V - u for y in _V - v
-                    )
-                    if missing <= limit:
+                    images = [targets[v][j] for j in p]
+                    covered = 0
+                    for row in rows:
+                        seen = 0
+                        for j in row:
+                            seen |= images[j]
+                        covered += seen.bit_count()
+                    if 36 - covered <= limit:
                         return checked, survivors, False
     return checked, survivors, True
 
 
-def excluded(p: Spec) -> bool:
+_completed = False
+
+
+def excluded(p: Spec, deadline: float | None = None) -> bool:
     """Только для цилиндра. При True его диаметр строго больше трёх."""
-    return p == Spec(12, 3, 3, 1) and _proof()[2]
+    global _completed
+    if p != Spec(12, 3, 3, 1):
+        return False
+    # В кэш попадает только подтверждённое исключение после полного обхода.
+    if not _completed and _proof(deadline) == (196, 14, True):
+        _completed = True
+    return _completed

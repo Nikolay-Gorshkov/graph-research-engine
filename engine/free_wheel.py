@@ -4,6 +4,9 @@
 оценки. Построение хорд отделено от вычисления границ.
 """
 
+from collections import OrderedDict
+from math import isqrt
+
 from .free_model import Bound, Spec
 
 
@@ -86,20 +89,58 @@ def _ruler_width(n, k):
     затем K−a промежутков длины от 1 до a. Вычитая из очередной отметки
     начальный отрезок, покрываем все положительные разности до m.
 
-    При чётном N достаточно m+1 ≤ a(K−a+1). При нечётном N нужны поровну
-    чётные и нечётные отметки. Берём чётное a, допускаем первый промежуток
-    любой, остальные нечётные. Последние K−a отметок чередуют чётность.
-    Получаются все m от K−1 до (a−1)(K−a+1)+1, поскольку первый промежуток
-    может принимать соседние значения, а остальные меняются с шагом два.
+    Для обеих чётностей N достаточно m+1 ≤ a(K−a+1). При нечётном N
+    соседние отметки образуют допустимые пары при любой чётности
+    промежутков, см. _sum_chords. Правая часть максимальна при
+    a=ceil((K+1)/2).
     """
     m = n // 2
     if k < 6 or m < k:
         return 0
-    if n % 2:
-        a = 2 * (k // 4 + 1)
-        return a if m <= (a - 1) * (k - a + 1) + 1 else 0
     a = (k + 2) // 2
     return a if m + 1 <= a * (k - a + 1) else 0
+
+
+def _wichmann(n, k):
+    """Параметры полной линейки на [0, floor(N/2)] без перебора отметок.
+
+    Saarela, Vanhatalo, doi:10.37236/13806, теорема 18. При r>=1 длина
+    базовой линейки равна 4r(r+2)+3+(4r+3)s, число отметок 4r+s+3.
+    Хвост до m заполняется промежутками до r+1. Достаточно проверить
+    несколько r около sqrt(m/12) — минимума главной части 3r+m/(4r).
+    Это только достаточный тест. При фиксированном r расход O(1)
+    арифметических операций даже для очень больших N.
+    """
+    m = n // 2
+    if k < 7 or not k <= m <= k * (k - 1) // 2:
+        return None
+    center = isqrt(m // 12)
+    for r in range(max(1, center - 3), center + 4):
+        length = 4 * r * (r + 2) + 3
+        if length > m:
+            break
+        s, tail = divmod(m - length, 4 * r + 3)
+        if 4 * r + s + 3 + (tail + r) // (r + 1) <= k:
+            return r, s
+    return None
+
+
+def _wichmann_marks(m, k, r, s):
+    marks = [0]
+    for step, count in ((1, r), (r + 1, 1), (2 * r + 1, r), (4 * r + 3, s), (2 * r + 2, r + 1), (1, r)):
+        for _ in range(count):
+            marks.append(marks[-1] + step)
+    while marks[-1] < m:
+        marks.append(min(m, marks[-1] + r + 1))
+    if len(marks) < k:
+        occupied = set(marks)
+        for x in range(m):
+            if x not in occupied:
+                marks.append(x)
+                if len(marks) == k:
+                    break
+        marks.sort()
+    return marks
 
 
 def _sum_chords(n, k, a):
@@ -111,8 +152,8 @@ def _sum_chords(n, k, a):
     с концом есть прямое ребро. Удвоение при нечётном N обратимо.
 
     Удаление петель снимает по единице степени у их вершин. При нечётном
-    N это сами отметки. Их попарное соединение по разной чётности даёт
-    новые рёбра с нечётными суммами < N, включая 0–1. Цикл идёт по суммам
+    N это сами отметки. Попарно соединяем соседние отметки, включая 0–1.
+    Их сумма < N, а середина не может быть отметкой. Цикл идёт по суммам
     2 и 0, замыкаясь этим ребром. При чётном N каждая чётная отметка 2x
     даёт петли в x и x+m. Корней x хотя бы два (0 и 1). Соединяем x с
     y+m для следующего корня y циклически. При x≠y суммы строго между
@@ -123,18 +164,28 @@ def _sum_chords(n, k, a):
     extra = m - (k - 1)
     for _ in range(k - a):
         inc = min(extra, a - 1)
-        if n % 2:
-            inc -= (inc - extra) % 2
         marks.append(marks[-1] + 1 + inc)
         extra -= inc
 
+    return _marked_chords(n, marks)
+
+
+def _marked_chords(n, marks):
+    """Заменяем петли и нумеруем вершины вдоль цикла, см. _sum_chords."""
+    m = n // 2
     pos = [0] * n
     if n % 2:
-        repairs = zip([x for x in marks if not x % 2], [x for x in marks if x % 2])
+        repairs = zip(marks[::2], marks[1::2])
         for i in range(1, m + 1):
             pos[2 * i], pos[n - 2 * i] = 2 * i - 1, 2 * i
         sums = [2 * x for x in marks]
     else:
+        # У Вихмана при r=1 есть 0,1,3 и ещё чётная отметка в хвосте.
+        # При r>=2 есть 0,1,2. Если нет 3, сдвинем всё на 1. Корней
+        # по-прежнему хотя бы два (1 и корень из хвоста), а новые
+        # суммы не меньше m+2 и потому не попадают в [1,m+1].
+        if 3 not in marks:
+            marks = [x + 1 for x in marks]
         roots = [x // 2 for x in marks if not x % 2]
         repairs = ((x, roots[(i + 1) % len(roots)] + m) for i, x in enumerate(roots))
         for i in range(0, n, 2):
@@ -184,6 +235,97 @@ def _radix_chords(n, k):
     return chords
 
 
+def _clique_count(n, k):
+    """Достаточное число клик для диаметра три, 0 вне доказанной области.
+
+    Разбиваем N вершин на h почти равных клик. Для каждой пары клик
+    проводим одно ребро. От каждой клики размера t уходит h−1 концов,
+    распределённых поровну с округлением между t вершинами. Хватает
+    t(K+1−t) ≥ h−1. Если N=t(t(K+1−t)+1), добор вообще не нужен.
+    Эта кубическая функция максимальна около t=2(K+1)/3.
+    Равные группы с одним ребром на пару известны как Dragonfly
+    (Kim et al., ISCA 2008, рис. 3, без терминалов). Здесь нужны
+    также неравные группы, заданный гамильтонов цикл и точная степень.
+
+    Осталось D единиц дефицита, не более B у одной вершины. Число D
+    чётно по лемме о рукопожатиях. При D>2(K+1)B можно всегда завершить
+    построение. Если две недостающие единицы x,y (возможно x=y)
+    нельзя соединить напрямую и прямой добор исчерпан, все вершины
+    вне замкнутой окрестности x уже насыщены. Из них выходит не менее
+    D−(K+1)B ориентированных добавленных рёбер. В замкнутую окрестность
+    y входит не более (K+1)B, поэтому найдётся uv с u вне первой и v
+    вне второй. Заменяем uv на xu,yv. Исходные рёбра не затронуты.
+    """
+    if n < k * k - 1 or n > (k + 1) ** 3 or (k <= 5 and n == k * k - 1):
+        return 0
+    for delta in (0, 1, -1, 2, -2):
+        size = 2 * (k + 1) // 3 + delta
+        h = (n + size - 1) // size
+        t, r = divmod(n, h)
+        if h < 3 or t < 2:
+            continue
+        sizes = [(t, h - r)] + ([(t + 1, r)] if r else [])
+        if any(u * (k + 1 - u) < h - 1 for u, _ in sizes):
+            continue
+        deficit = sum(count * u * (k + 1 - u) for u, count in sizes) - h * (h - 1)
+        largest = max(k + 1 - u - (h - 1) // u for u, _ in sizes)
+        if not deficit or deficit > 2 * (k + 1) * largest:
+            return h
+    return 0
+
+
+def _clique_chords(n, k, h):
+    """Первые и последние вершины соседних клик соединены ребром цикла."""
+    t, r = divmod(n, h)
+    parts = [range(i * t + min(i, r), (i + 1) * t + min(i + 1, r)) for i in range(h)]
+    rows = [set(part) - {x} for part in parts for x in part]
+
+    def endpoint(i, j):
+        # Предыдущая клика получает первый номер, следующая — последний.
+        index = (j - i) % h
+        return parts[i][0 if index == h - 1 else (-index) % len(parts[i])]
+
+    for i in range(h):
+        for j in range(i):
+            x, y = endpoint(i, j), endpoint(j, i)
+            rows[x].add(y)
+            rows[y].add(x)
+    remaining = OrderedDict((x, k - len(row)) for x, row in enumerate(rows) if len(row) < k)
+    extra = [set() for _ in range(n)]
+
+    def add(x, y):
+        for a, b in ((x, y), (y, x)):
+            rows[a].add(b)
+            extra[a].add(b)
+
+    while remaining:
+        x = next(iter(remaining))
+        y = next((v for v in remaining if v != x and v not in rows[x]), None)
+        if y is not None:
+            add(x, y)
+        else:
+            # Достаточно, что исчерпан прямой добор из x.
+            y = x if remaining[x] > 1 else next(v for v in remaining if v != x)
+            u, v = next(
+                (a, b)
+                for a in range(n)
+                if a != x and a not in rows[x]
+                for b in extra[a]
+                if b != y and b not in rows[y]
+            )
+            rows[u].remove(v)
+            rows[v].remove(u)
+            extra[u].remove(v)
+            extra[v].remove(u)
+            add(x, u)
+            add(y, v)
+        for a in (x, y):
+            remaining[a] -= 1
+            if not remaining[a]:
+                del remaining[a]
+    return [(x, y) for x, row in enumerate(rows) for y in row if 1 < y - x < n - 1]
+
+
 def wheel_chords(n: int, k: int) -> list[tuple[int, int]]:
     """Допустимый старт без перебора. Не обязан достигать лучшей из оценок."""
     if not 3 <= k < n or n * k % 2:
@@ -197,6 +339,10 @@ def wheel_chords(n: int, k: int) -> list[tuple[int, int]]:
     a = _ruler_width(n, k)
     if a:
         return _sum_chords(n, k, a)
+    if (params := _wichmann(n, k)) is not None:
+        return _marked_chords(n, _wichmann_marks(n // 2, k, *params))
+    if h := _clique_count(n, k):
+        return _clique_chords(n, k, h)
     return _radix_chords(n, k)
 
 
@@ -257,6 +403,31 @@ def _de_bruijn(n, k):
     return d
 
 
+def _strict_moore(n, k):
+    """Запреты у границы Мура, в том числе за пределами малых графов."""
+    defect = k * k + 1 - n
+    if defect == 2 and 6 <= k <= 50:
+        return Bound(3, None, "Дефект два, Conde и Gimbert, doi:10.1016/j.disc.2008.09.017")
+    if defect == 1 or (defect == 0 and k not in (3, 7, 57)):
+        return Bound(3, None, "Запрет диаметра два при дефекте ноль или один, GRE moore_two")
+    if defect >= 0 or (n - 1) % k:
+        return None
+    # M(k,d)=N тогда и только тогда, когда (N−1)(k−2)/k+1=(k−1)^d.
+    # Для d>=3 и k>2 равенство невозможно по теореме Дамерелла.
+    power = (n - 1) // k * (k - 2) + 1
+    low, high = 3, power.bit_length() // ((k - 1).bit_length() - 1)
+    while low <= high:
+        d = (low + high) // 2
+        value = (k - 1) ** d
+        if value == power:
+            return Bound(d + 1, None, "Графов Мура при D≥3 и K≥3 нет, doi:10.1017/S0305004100048015")
+        if value < power:
+            low = d + 1
+        else:
+            high = d - 1
+    return None
+
+
 def wheel_bounds(p: Spec) -> list[Bound]:
     """Дополнительные границы для колеса. Общая оценка Мура применяется отдельно."""
     if p.stage != 1:
@@ -265,6 +436,8 @@ def wheel_bounds(p: Spec) -> list[Bound]:
     if k == n - 1:
         return [Bound(1, 1, "Полное колесо")]
     bounds = []
+    if (stronger := _strict_moore(n, k)) is not None:
+        bounds.append(stronger)
     if k == 3:
         small = _cubic(n)
         if small:
@@ -273,9 +446,13 @@ def wheel_bounds(p: Spec) -> list[Bound]:
         bounds.append(Bound(2, 2, "Малое колесо, конструкции cpp/search_start.hpp и double_start.hpp"))
     if _ruler_width(n, k):
         bounds.append(Bound(2, 2, "Разностная линейка и замена петель, engine/free_wheel.py"))
+    elif _wichmann(n, k) is not None:
+        bounds.append(Bound(2, 2, "Полная линейка Вихмана и замена петель, doi:10.37236/13806"))
     if k <= n // 2:
         bounds.append(Bound(None, _binary(n), "Двоичное колесо и достройка, НИР v12 §§2.2–2.3"))
     if k > 3:
+        if _clique_count(n, k):
+            bounds.append(Bound(None, 3, "Почти равные клики и по одному ребру между каждыми двумя"))
         d = _de_bruijn(n, k)
         if d is not None:
             bounds.append(Bound(None, d, "Граф де Брёйна с циклом и добором рёбер"))

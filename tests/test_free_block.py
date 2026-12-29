@@ -173,3 +173,47 @@ def test_switched_template_in_three_copies():
         return i // 2 == j // 2
 
     example(8, 4, 2, 4, 3, partner, inside)
+
+
+def test_full_layers_without_divisibility():
+    # NL=W−1 без N≥W. Нечётные NW и NWC, M<C−1 во втором случае.
+    assert interval(4, 3, 5, 1, 3, 3) == (3, 3)
+    assert interval(7, 6, 3, 2, 5, 2) == (3, 3)
+    # При меньших квотах нельзя сослаться на наличие ребра для каждой пары.
+    assert interval(4, 3, 6, 1, 3, 3)[1] > 3
+    assert interval(5, 4, 3, 2, 5, 2)[1] > 3
+
+
+def test_matching_across_all_wheels():
+    assert interval(9, 4, 3, 2, 3, 6) == (2, 2)
+    assert interval(7, 4, 3, 4, 4, 10) == (2, 2)
+    assert interval(8, 4, 3, 2, 3, 7) == (2, 2)
+
+
+def test_missing_wheel_cut_and_cylinder_cut():
+    # P=Q=0. В образе разреза нужно хотя бы три части.
+    assert interval(12, 11, 3, 7, 2, 1) == (3, 3)
+    assert interval(12, 11, 3, 8, 2, 1)[0] < 3
+    assert interval(4, 3, 2, 1, 10, 1)[0] == 4
+    assert interval(4, 3, 2, 1, 9, 1)[0] < 4
+
+
+def test_three_cylinder_quotas():
+    # N=16 достигает ёмкости посредников, C>2 не допускает насыщения.
+    assert interval(16, 15, 3, 1, 3, 4) == (3, 3)
+    assert interval(16, 8, 3, 1, 3, 4)[0] == 3
+    assert interval(36, 35, 3, 1, 4, 13) == (2, 2)
+    assert interval(36, 35, 3, 1, 5, 20) == (2, 2)
+    assert interval(36, 35, 3, 1, 4, 12)[1] != 2
+
+
+def test_clique_shift_three_layers():
+    # Цикл с хордами длины два, три клики по три вершины.
+    def shift(x):
+        layer, local = divmod(x, 9)
+        return 9 * ((layer + local // 3) % 3) + local
+
+    def inside(x, y):
+        return x // 9 != y // 9 or min((x - y) % 9, (y - x) % 9) <= 2
+
+    example(9, 4, 3, 18, 3, shift, inside)

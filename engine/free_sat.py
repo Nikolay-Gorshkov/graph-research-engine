@@ -33,6 +33,32 @@ def _check(deadline):
         raise _Limit("Истёк срок решения SAT")
 
 
+def _partition(p):
+    """Число копий, размер основания и последняя квота. Колесо считаем одной копией."""
+    if p.c > 1:
+        return p.c, p.n * p.w, p.m
+    return p.w, p.n, p.l
+
+
+def _two_step_bounds(p):
+    """Верхние оценки числа достижимых вершин внутри и вне своей копии.
+
+    Пусть k — внутренняя степень, q — внешняя. Внутри доступны исходная
+    вершина, до k² других по внутренним рёбрам и до q(q−1) за два перехода.
+    Наружу имеется q прямых путей, 2kq смешанных и q(q−1) пар переходов.
+    Из последнего числа вычитаем неизбежные возвраты. У каждой промежуточной
+    вершины числа входов из других копий имеют сумму q. Сумма t(t−1) по этим
+    числам минимальна при разнице не более единицы. Суммируя по всем вершинам
+    и деля на порядок, получаем оценку в среднем по стартовой вершине.
+    При равенстве с числом целей нет ни одного повторного попадания.
+    """
+    count, _, q = _partition(p)
+    k = p.degree - q
+    a, r = divmod(q, max(1, count - 1))
+    returns = (count - 1) * a * (a - 1) + 2 * a * r
+    return 1 + k * k + q * (q - 1), q * (2 * k + q) - returns
+
+
 class _Model:
     """Инкрементальная модель для одного порога и одного экземпляра MiniCard."""
 
@@ -106,6 +132,22 @@ class _Model:
                 self._clause([adj[i][j] for i in range(start, start + n) for j in range(start)])
         return adj
 
+    def _lex(self, pairs):
+        """Первая строка не меньше второй в лексикографическом порядке.
+
+        Пока префиксы равны, same вынужденно истинно. При первом различии
+        допустима только пара 1,0, после которой можно положить same ложным.
+        """
+        same = _TRUE
+        for a, b in pairs:
+            if a == b:
+                continue
+            self._clause([-same, a, -b])
+            self.top += 1
+            self._clause([-same, a, self.top])
+            self._clause([-same, -b, self.top])
+            same = self.top
+
     def _order(self, adj, n):
         """У полных колёс можно сортировать строки связей внутри каждого слоя.
 
@@ -120,15 +162,47 @@ class _Model:
             _check(self.deadline)
             if (i + 1) % n == 0:
                 continue
-            same = _TRUE
-            for a, b in zip(adj[i], adj[i + 1]):
-                if a == b:
-                    continue
-                self._clause([-same, a, -b])
-                self.top += 1
-                self._clause([-same, a, self.top])
-                self._clause([-same, -b, self.top])
-                same = self.top
+            self._lex(zip(adj[i], adj[i + 1]))
+
+    def _symmetry(self):
+        """Выбирает представителей орбит только для свободной задачи.
+
+        Один поворот или отражение во всех колёсах позволяет сделать слово
+        хорд из нуля максимальным по всем началам и направлениям. Порядок
+        копий при этом не меняется. При полном основании вместо этого можно
+        переставлять все его вершины, как в _order.
+
+        На каждом уровне сначала ставим копии, смежные с вершиной 0, по
+        убыванию слов их связей с ней. Эти копии уже смежны с первой, а
+        оставшиеся можно добавить по остовному дереву. Сортировка совместима
+        с _order: у лексикографически наибольшей матрицы при связном порядке
+        копий оба свойства выполняются, иначе можно увеличить первую строку
+        или переставить соседние вершины. В блоке сначала упорядочиваем один
+        общий цилиндр, затем сами цилиндры, не меняя внутренней нумерации.
+        """
+        p = self.spec
+        n = p.n
+        # Эвристика стоимости. При нескольких хордах в каждой строке
+        # дополнительные сравнения могут замедлять поиск свидетеля.
+        if p.k < n - 1 and p.k <= 4 and n <= 64:
+            for i in range(n):
+                _check(self.deadline)
+                for sign in (1, -1):
+                    if i or sign == -1:
+                        self._lex(
+                            (self.adj[0][j], self.adj[i][(i + sign * j) % n]) for j in range(2, n - 1)
+                        )
+        if p.c > 1 and p.k + p.l == n * p.w - 1 and p.size <= 128:
+            self._order(self.adj, n * p.w)
+        row = self.adj[0]
+        for size, count, quota in ((n, p.w, p.l), (n * p.w, p.c, p.m)):
+            if count <= 2 or quota == size * (count - 1):
+                continue
+            self._clause(row[size : 2 * size])
+            if quota > 1:
+                for start in range(size, (count - 1) * size, size):
+                    _check(self.deadline)
+                    self._lex(zip(row[start : start + size], row[start + size : start + 2 * size]))
 
     def _reach(self, i, j, radius, *, unique=False):
         """Литерал, истинность которого требует пути длины не более radius.
@@ -140,7 +214,7 @@ class _Model:
         При unique и радиусе два учитываем все пути, включая невыбранные.
         """
         edge = self.adj[i][j]
-        if radius == 1 or edge == _TRUE:
+        if radius == 1 or (edge == _TRUE and not unique):
             return edge
         if i > j:
             i, j = j, i
@@ -153,7 +227,7 @@ class _Model:
         # Путь длины ≤ right уже подходит. Более длинный разрежем
         # после left шагов, оставив не более right до конца.
         short = self._reach(i, j, right)
-        if short == _TRUE:
+        if short == _TRUE and not unique:
             return short
         options = [short]
         for z in range(len(self.adj)):
@@ -161,7 +235,7 @@ class _Model:
                 continue
             a = self._reach(i, z, left)
             b = self._reach(z, j, right)
-            if a == b == _TRUE:
+            if a == b == _TRUE and not unique:
                 self.paths[key] = _TRUE
                 return _TRUE
             if a == _TRUE:
@@ -184,34 +258,34 @@ class _Model:
         return self.top
 
     def _tight_pairs(self):
-        """При равенстве в подсчёте путей до других копий повторы невозможны.
-
-        Пусть q — последняя квота, k — степень её основания. Из x вне
-        своей копии доступны q соседей, до 2kq целей за внутренний шаг
-        и переход, до q(q-1) за два перехода без возврата в x. Если
-        сумма равна числу целей, все пути уникальны. Также у любой
-        вершины не более одного соседа в каждой другой копии, иначе
-        путь между двумя такими соседями вернулся бы в их копию.
-        """
+        """При равенствах в _two_step_bounds учитываем все пути, включая фиксированные."""
         p = self.spec
-        size, q = (p.n * p.w, p.m) if p.c > 1 else (p.n, p.l)
-        if not q or p.size - size != q * (2 * p.degree - q):
+        count, size, q = _partition(p)
+        inside, outside = _two_step_bounds(p)
+        tight_out = count > 1 and p.size - size == outside
+        if not tight_out and size != inside:
             return
         for i, row in enumerate(self.adj):
+            _check(self.deadline)
             for start in range(0, p.size, size):
-                if start <= i < start + size:
+                own = start <= i < start + size
+                if (own and size != inside) or (not own and not tight_out):
                     continue
-                self._reserve(size)
-                self.solver.add_atmost(row[start : start + size], 1)
-                if start > i:
-                    for j in range(start, start + size):
-                        self._clause([self._reach(i, j, 2, unique=True)])
+                if not own and count > 2:
+                    # При минимуме возвратов числа связей по копиям сбалансированы.
+                    self._reserve(size)
+                    self.solver.add_atmost(row[start : start + size], (q + count - 2) // (count - 1))
+                for j in range(max(start, i + 1), start + size):
+                    self._clause([self._reach(i, j, 2, unique=True)])
 
     def _solve(self):
         _check(self.deadline)
         self.rounds += 1
         if not isfinite(self.deadline):
-            return self.solver.solve()
+            result = self.solver.solve()
+            if result is None:
+                raise _Limit("Поиск SAT прерван")
+            return result
         left = self.deadline - monotonic()
         if left <= 0:
             raise _Limit("Истёк срок решения SAT")
@@ -308,10 +382,21 @@ def decide(
         _check(end)
         if target == 1 and p.degree < p.size - 1:
             return "UNSAT", None, "Диаметр один требует полного графа"
+        if target == 2:
+            count, size, quota = _partition(p)
+            inside, outside = _two_step_bounds(p)
+            if size > inside or p.size - size > outside:
+                return "UNSAT", None, "Не хватает путей внутри или вне копии основания"
+            # Если из x в копии A нет перехода в B, то в B достигаются
+            # не более e(A,B) целей через A и quota*(quota−1) через третьи
+            # копии. Если переход есть у всех x, то e(A,B) ≥ size и так.
+            if (count - 1) * (size - quota * (quota - 1)) > size * quota:
+                return "UNSAT", None, "Недостаточно рёбер между парами копий"
         if p.size > _MAX_SIZE:
             raise _Limit(f"SAT рассчитан на графы до {_MAX_SIZE} вершин")
         with Solver(name="mc") as solver:
             model = _Model(solver, p, end)
+            model._symmetry()
             edges = model.search(min(target, p.size - 1))
         _check(end)
         detail = f"MiniCard, итераций {model.rounds}, переменных {model.top}"

@@ -23,3 +23,74 @@ def test_four_steps_suffice():
             graph.add_edge(start + 2 * i, (start + 12) % 36 + 2 * i + 1)
     assert all(degree == 4 for _, degree in graph.degree)
     assert nx.diameter(graph) == 4
+
+
+def test_representatives():
+    """Вместе орбиты покрывают все помеченные колёса без пересечений."""
+    from engine.free_cuts import _wheels
+
+    covered = set()
+    for chords in _wheels():
+        images = set()
+        for start in range(12):
+            for sign in (-1, 1):
+                p = [(start + sign * i) % 12 for i in range(12)]
+                images.add(tuple(sorted(tuple(sorted((p[x], p[y]))) for x, y in chords)))
+        assert min(images) == chords
+        assert not covered.intersection(images)
+        covered.update(images)
+    assert len(covered) == 3326
+
+
+def test_cut_masks_and_force():
+    """Без битовых масок проверяем выбор обоих принудительных концов."""
+    from itertools import combinations
+
+    from engine.free_cuts import _partitions, _profiles, _wheels
+
+    data = _partitions()
+    vertices = frozenset(range(12))
+    count = 0
+    for chords in _wheels():
+        graph = nx.cycle_graph(12)
+        graph.add_edges_from(chords)
+        neighbors = [set(graph[x]) for x in vertices]
+        dist = dict(nx.all_pairs_shortest_path_length(graph))
+        distant = [{j for j in vertices if dist[i][j] > 3} for i in vertices]
+        right = {}
+        for rest in combinations(range(1, 12), 5):
+            u = frozenset((0, *rest))
+            x = vertices - u
+            if any(distant[i] & x for i in u):
+                continue
+            across = [neighbors[i] & (x if i in u else u) for i in range(12)]
+            if not all(across):
+                continue
+            # Если i имеет единственного соседа j за разрезом, вынуждены
+            # и i, и j, независимо от числа соседей j за разрезом.
+            force = set()
+            for i, row in enumerate(across):
+                if len(row) == 1:
+                    force.add(i)
+                    force.update(row)
+            free = {
+                i for i in vertices if not distant[i] and all(dist[i][j] <= 2 for j in (x if i in u else u))
+            }
+            if not force <= free:
+                continue
+            for half in (u, x):
+                right[half] = (force & half, free & half, sum(len(across[i]) == 3 for i in half))
+
+        active = {
+            u
+            for u, (force, free, isolated) in right.items()
+            if any(
+                len(force) <= h <= len(free) and len(f) <= isolated <= len(t) for f, t, h in right.values()
+            )
+        }
+        _, profiles = _profiles(chords, data)
+        assert set(profiles) == {u for u in active if vertices - u in active}
+        for u, rows in profiles.items():
+            assert {i for i, row in zip(sorted(u), rows) if row[2]} == right[u][0]
+            count += 1
+    assert count == 660

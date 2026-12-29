@@ -22,16 +22,18 @@ vertex can cover at most 2L members of this opposite class.
 For M >= 2 a neighbour in each opposite layer always suffices.
 """
 
-from collections.abc import Iterator
+from itertools import repeat
 
 from .free_model import Spec
 
 
-def _interval(start: int, count: int, size: int) -> Iterator[int]:
-    """A cyclic interval, emitted in numerical order."""
+def _interval(edges, u, base, start, count, size):
+    """Append a cyclic interval in numerical order, including wraparound."""
     end = start + count
-    yield from range(end - size)
-    yield from range(start, min(end, size))
+    if end > size:
+        edges.extend(zip(repeat(u), range(base, base + end - size)))
+        end = size
+    edges.extend(zip(repeat(u), range(base + start, base + end)))
 
 
 def full_edges(p: Spec) -> list[tuple[int, int]] | None:
@@ -45,11 +47,11 @@ def full_edges(p: Spec) -> list[tuple[int, int]] | None:
     for u in range(4 * n):
         layer, x = divmod(u, n)
         end = (layer + 1) * n
-        edges.extend((u, v) for v in range(u + 1, end))
+        edges.extend(zip(repeat(u), range(u + 1, end)))
         offset, size = (0, cut) if x < cut else (cut, n - cut)
         local = x - offset
         if layer % 2 == 0:
-            edges.extend((u, end + offset + y) for y in _interval(local, p.l, size))
+            _interval(edges, u, end + offset, local, p.l, size)
         if layer >= 2:
             continue
 
@@ -58,7 +60,7 @@ def full_edges(p: Spec) -> list[tuple[int, int]] | None:
             # and floor(M/2) from the other layer.
             for other in (0, 1):
                 count = (p.m + (layer == other)) // 2
-                edges.extend((u, (2 + other) * n + y) for y in _interval(x, count, n))
+                _interval(edges, u, (2 + other) * n, x, count, n)
         elif offset == 0:
             edges.append((u, (2 + layer) * n + (-local - layer) % size))
         else:

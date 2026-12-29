@@ -1,7 +1,9 @@
 """Полные свидетельства с нумерацией по цилиндру, слою и позиции."""
 
 import json
+from collections import deque
 from itertools import combinations
+from random import Random
 
 import pytest
 
@@ -108,3 +110,68 @@ def test_disconnected_block_with_connected_cylinders():
     pair = _prism(_prism(K4, 4), 8)
     with pytest.raises(ValueError, match="не связен"):
         check_graph(Spec(4, 3, 2, 1, 4, 1), _copies(pair, 16, 2))
+
+
+def _bfs_diameter(size, edges):
+    """Независимый эталон без битовых масок и предположений о симметрии."""
+    neighbors = [[] for _ in range(size)]
+    for x, y in edges:
+        neighbors[x].append(y)
+        neighbors[y].append(x)
+    diameter = 0
+    for x in range(size):
+        distance = {x: 0}
+        queue = deque([x])
+        while queue:
+            u = queue.popleft()
+            for v in neighbors[u]:
+                if v not in distance:
+                    distance[v] = distance[u] + 1
+                    queue.append(v)
+        assert len(distance) == size
+        diameter = max(diameter, max(distance.values()))
+    return diameter
+
+
+def test_all_stages_against_independent_bfs():
+    # В каждом стыке соседних копий случайно переставляем партнёров.
+    # Список цилиндра затем копируем целиком, вместе с этими перестановками.
+    rng = Random(231)
+    for n, w, c in [(6, 3, 3), (8, 5, 3), (10, 5, 5), (17, 3, 5)]:
+        edges = [(i, (i + step) % n) for i in range(n) for step in (1, 2)]
+        for p, count in [
+            (Spec(n, 4), 1),
+            (Spec(n, 4, w, 2), w),
+            (Spec(n, 4, w, 2, c, 2), c),
+        ]:
+            if count > 1:
+                order = p.size // count
+                edges = _copies(edges, order, count)
+                for part in range(count):
+                    target = (part + 1) % count
+                    perm = rng.sample(range(order), order)
+                    edges.extend((part * order + i, target * order + j) for i, j in enumerate(perm))
+            rng.shuffle(edges)
+            assert check_graph(p, edges) == _bfs_diameter(p.size, edges)
+
+
+def test_sparse_rotation_and_last_edge_validation():
+    n = 130
+    p = Spec(n, 3)
+    edges = [(i, (i + 1) % n) for i in range(n)] + [(i, i + n // 2) for i in range(n // 2)]
+    assert check_graph(p, edges) == _bfs_diameter(n, edges)
+    # Две замены разрушают симметрию, сохраняя степень и цикл.
+    edges[-2:] = [(63, 129), (64, 128)]
+    assert check_graph(p, edges) == _bfs_diameter(n, edges)
+    edges[-1] = tuple(reversed(edges[0]))
+    with pytest.raises(ValueError, match="Повтор"):
+        check_graph(p, edges)
+
+
+def test_dense_block_still_requires_a_connected_cylinder():
+    broken = _copies(_prism(K4, 4), 8, 2)
+    complete_between = [(u, v) for u in range(16) for v in range(16, 32)]
+    graph = _copies(broken, 16, 2) + complete_between
+    assert _bfs_diameter(32, graph) == 2
+    with pytest.raises(ValueError, match="Цилиндр не связен"):
+        check_graph(Spec(4, 3, 4, 1, 2, 16), graph)

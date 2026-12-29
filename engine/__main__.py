@@ -3,12 +3,12 @@
 import argparse
 import json
 import signal
+import sys
 import time
 from contextlib import closing
 from pathlib import Path
 
-from . import __version__, archive, codec, free_cli, planner, report, verify
-from .control import Controller
+from . import __version__, free_cli
 
 
 def output(data):
@@ -31,6 +31,19 @@ def parse():
     cli.add_argument("--version", action="version", version=__version__)
     commands = cli.add_subparsers(dest="command", required=True)
     free_cli.register(commands)
+    # При явной свободной команде не нужны настройки сессии и её
+    # зависимости. Остальные формы, в том числе общая справка и неполные
+    # опции, разбираются полным парсером. Аргументы проверяет argparse.
+    args = sys.argv[1:]
+    if args and args[0] == "--root":
+        args = args[2:]
+    elif args and args[0].startswith("--root="):
+        args = args[1:]
+    if args and args[0] in free_cli.COMMANDS:
+        return cli.parse_args()
+
+    from . import planner
+
     r = commands.add_parser("run", help="Вычислительная сессия")
     r.add_argument("--config", type=Path, help="Настройки JSON")
     for key, value in planner.DEFAULTS.items():
@@ -162,6 +175,9 @@ def run(args):
 
     @param args Разобранные аргументы командной строки.
     """
+    from . import planner
+    from .control import Controller
+
     control = Controller(args.root)
     interrupted = False
 
@@ -221,6 +237,8 @@ def main():
         return free_cli.run(a)
     if cmd in ("run", "resume"):
         return run(a)
+    from . import archive, codec, planner, report, verify
+
     if cmd == "construct":
         from . import solver
 

@@ -124,6 +124,7 @@ def test_arbitrary_bijections(q):
             links.extend((i * n + u, j * n + v) for u, v in zip(left, right, strict=True))
         hist = _profile(rows, _matching(n, 4, links))
         assert hist[:2] == vertical.profile(q)[:2]
+        assert hist[3] >= vertical.affine_minimum(q)
         low = 8 * q * (q - 1) * (2 * q - 3)
         assert hist[3] >= low
         if q >= 4:

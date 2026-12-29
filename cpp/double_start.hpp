@@ -656,13 +656,16 @@ inline Edges enlarged(int n, int k, bool* reserve = nullptr) {
             traverse(3);
         if (int(copies.size()) < s) {
             const auto prefix = copy_prefix(q, t);
-            if (int(prefix.size()) < s)
+            if (int(prefix.size()) >= s) {
+                free = capacity;
+                copies.clear();
+                for (int j = 0; j < s; ++j)
+                    if (prefix[j] < 0 || prefix[j] >= m || !take(prefix[j]))
+                        return {};
+            } else if (m % 5)
+                traverse(5);
+            if (int(copies.size()) < s)
                 return {};
-            free = capacity;
-            copies.clear();
-            for (int j = 0; j < s; ++j)
-                if (prefix[j] < 0 || prefix[j] >= m || !take(prefix[j]))
-                    return {};
         }
         std::swap(copies[1], copies.back());
     }
@@ -811,27 +814,55 @@ inline Edges modular(int n, int k) {
  * Начало и конец исходного цикла входят в выборку. Между ними добавляем
  * путь из копий. Их степени не превосходят d+3.
  */
-inline Edges extended_rows(int n, int k) {
+inline Edges extended_rows(int n, int k, bool rescue = false) {
     int q = 3;
     while (2 * (q + 1) * (q + 1) < n)
         ++q;
     const int m = 2 * q * q, d = q + (q % 2 ? 2 * ((q + 1) / 4) : q / 2);
     const int s = n - m, t = k - d;
-    if (s <= 0 || t < std::min(s, 3) || (s > 2 && s > 2 * q * (t / 3)))
+    // Каждая копия занимает d+1 мест. Суммарная ёмкость равна mt.
+    if (s <= 0 || t < std::min(s, 3) || s * (d + 1) > m * t ||
+        rescue != (s > 2 && s > 2 * q * (t / 3)))
         return {};
     std::vector<int> arcs;
     auto core = rows(m, d, &arcs);
     if (core.empty())
         return {};
-    // При s=1 копия m−1 уже видит вершину 0 в своей замкнутой окрестности.
-    std::vector<int> copies;
-    for (int j = 0; j < s; ++j)
-        copies.push_back(arcs[j % (2 * q)]);
-    if (s > 1)
-        std::swap(copies[1], copies.back());
     Graph g(n, core);
     for (int i = 0; i < m; ++i)
         g.add(i, (i + 1) % m);
+    std::vector<int> copies;
+    if (rescue) {
+        // Если параболы не обеспечивают нужное число копий, пробуем
+        // замкнутые окрестности по шагу 3 в порядке цикла. Концы
+        // резервируем сразу, остальные берём лишь в пределах квоты t.
+        std::vector<int> free(m, t);
+        auto take = [&](int x) {
+            if (!free[x])
+                return;
+            for (int y : g.rows[x])
+                if (!free[y])
+                    return;
+            --free[x];
+            for (int y : g.rows[x])
+                --free[y];
+            copies.push_back(x);
+        };
+        take(m - 1);
+        take(0);
+        const int step = m % 3 ? 3 : 1;
+        for (int x = step; x && int(copies.size()) < s; x = (x + step) % m)
+            if (x != m - 1)
+                take(x);
+        if (int(copies.size()) < s)
+            return {};
+    } else {
+        // При s=1 копия m−1 уже видит вершину 0 в своей замкнутой окрестности.
+        for (int j = 0; j < s; ++j)
+            copies.push_back(arcs[j % (2 * q)]);
+    }
+    if (s > 1)
+        std::swap(copies[1], copies.back());
     for (int j = 0; j < s; ++j) {
         const int x = copies[j];
         for (int y : g.rows[x])
@@ -862,8 +893,15 @@ inline Edges extended_rows(int n, int k) {
  * v→w. Эйлеров обход полного орграфа с петлями даёт гамильтонов цикл.
  * Идём от 0 до q−1 и обратно. По пути туда вставляем в каждой вершине
  * петлю и двуциклы со всеми большими номерами, кроме следующего.
+ *
+ * @param[out] flip Необязательная инволюция по номерам цикла. На прямых
+ * A в координатах v=xu+y берём (y+1,x−1), на B в координатах u=xv+y
+ * берём (y,x). Для точек C используем (λv,λ⁻¹u), где λ⁻¹ вне образа z(z+1).
+ * При неудаче возвращает пустой вектор.
  */
-inline Edges three_groups(int n, int k) {
+inline Edges three_groups(int n, int k, std::vector<int>* flip = nullptr) {
+    if (flip)
+        flip->clear();
     if (n % 3 || 4 * (n / 3) > k * k)
         return {};
     int q = 2;
@@ -908,7 +946,37 @@ inline Edges three_groups(int n, int k) {
                 g.add(a[x * q + y], c[u * q + v]);
                 g.add(b[x * q + y], c[x ? u * q + v : y * q + u]);
             }
-    return complete(g, k);
+    auto chords = complete(g, k);
+    if (flip && !chords.empty()) {
+        std::vector<int> inverse(q), normalized(q * q);
+        for (int x = 1; x < q; ++x)
+            for (int y = 1; y < q; ++y)
+                if (product[x][y] == 1)
+                    inverse[x] = y;
+        // Переписываем v=xu+y как u=(1/x)v−y/x. При x=0 уже имеем u=y.
+        for (int x = 0; x < q; ++x)
+            for (int y = 0; y < q; ++y) {
+                const int intercept = x ? product[inverse[x]][neg[y]] : y;
+                normalized[inverse[x] * q + intercept] = b[x * q + y];
+            }
+        // Значения z=0 и z=−1 дают один ноль, поэтому пропущено
+        // хотя бы одно ненулевое значение. Берём первый подходящий λ.
+        std::vector<bool> represented(q);
+        for (int z = 0; z < q; ++z)
+            represented[product[z][sum[z][1]]] = true;
+        int lambda = 1;
+        while (represented[inverse[lambda]])
+            ++lambda;
+        flip->resize(n);
+        for (int x = 0; x < q; ++x)
+            for (int y = 0; y < q; ++y) {
+                const int i = x * q + y, j = y * q + x;
+                (*flip)[a[i]] = a[sum[y][1] * q + sum[x][neg[1]]];
+                (*flip)[normalized[i]] = normalized[j];
+                (*flip)[c[i]] = c[product[lambda][y] * q + product[inverse[lambda]][x]];
+            }
+    }
+    return chords;
 }
 
 /// Пустой результат означает, что требуется обычный поиск.
@@ -932,6 +1000,8 @@ inline Edges construct(int n, int k) {
         return chords;
     if (!projected.empty())
         return projected;
-    return three_groups(n, k);
+    if (auto chords = three_groups(n, k); !chords.empty())
+        return chords;
+    return extended_rows(n, k, true);
 }
 } // namespace gre::search::double_start

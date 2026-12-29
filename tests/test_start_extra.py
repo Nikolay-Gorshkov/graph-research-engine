@@ -79,9 +79,9 @@ def test_additional_prefixes(q, first, last, k):
         _verify(n, k)
 
 
-@pytest.mark.parametrize("r", range(3, 19))
+@pytest.mark.parametrize("r", range(3, 37))
 def test_three_square_groups(r):
-    """В диапазоне четырёх слоёв покрыты все r, включая составные 6, 10, 12, 14, 15, 18."""
+    """Проверяет все 3r² в пределах 4096 вершин, включая расширения для r=20 и 21."""
     _verify(3 * r * r, 2 * r)
 
 

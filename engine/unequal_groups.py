@@ -345,9 +345,11 @@ def _circulant(n, k, m):
 def four_candidate(n, k, w):
     """Точные решения с L=1 и диаметром четыре.
 
-    Для (27,6,4) основание задано 18 орбитами хорд длины три, его
-    диаметр два. Нижняя оценка требует именно этого условия, см.
-    square_impossible и контрпример при диаметре три в тестах.
+    При W=4, N=3r², K=2r используем три группы аффинной плоскости.
+    Группу для перехода i,j задаёт i XOR j. В группах прямых
+    перестановка меняет местами координаты, сохраняя диаметр четыре
+    и сокращая число пар на этом расстоянии с порядка r⁴ до O(r³).
+    См. §9.6 docs/bounds.md и research/check_vertical.py.
 
     Для (48,7,4) в основании используем ±1,±4,±17,24.
 
@@ -363,32 +365,6 @@ def four_candidate(n, k, w):
     при дефекте два и K=7 следует из теоремы 6 статьи
     https://guillermo.com.au/pdfs/BothDegrees.pdf.
     """
-    if (n, k, w) == (27, 6, 4):
-        shifts = (
-            (7, 0, 0),
-            (3, 2, 1),
-            (1, 6, 1),
-            (0, 8, 1),
-            (8, 4, 1),
-            (1, 5, 0),
-            (4, 0, 2),
-            (4, 6, 1),
-            (6, 7, 2),
-            (2, 8, 1),
-            (3, 4, 1),
-            (6, 3, 0),
-            (3, 7, 1),
-            (1, 8, 0),
-            (2, 5, 1),
-            (0, 5, 0),
-            (7, 2, 1),
-            (1, 5, 2),
-        )
-        h = pairs((i + 9 * x, j + 9 * ((x + d) % 3)) for i, j, d in shifts for x in range(3))
-        e = tuple(
-            (n * i + x, n * j + x) for i, j in combinations(range(4), 2) for x in range((i ^ j) - 1, n, 3)
-        )
-        return h, e
     if (n, k, w) != (48, 7, 4):
         if square_impossible(n, k, w):
             r = k // (w - 2)
@@ -405,6 +381,14 @@ def four_candidate(n, k, w):
                 # неудаче старта об отсутствии основания выводов нет.
                 from . import _native
 
+                h, flip = _native.plane_groups(r)
+                if h:
+                    e = tuple(
+                        (n * i + x, n * j + flip[x])
+                        for i, j in combinations(range(4), 2)
+                        for x in range((i ^ j) - 1, n, 3)
+                    )
+                    return pairs(h), e
                 start = _native.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})
                 if start["diameter"] == 2:
                     return pairs(start["chords"]), layer_coloring._join(

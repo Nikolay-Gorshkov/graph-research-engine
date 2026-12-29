@@ -125,6 +125,16 @@ py::dict search_py(int n, int k, int w, int l, Edges chords, Edges external, int
  */
 void bind_search(py::module_& m) {
     using namespace gre::search;
+    m.def(
+        "plane_groups",
+        [](int q) {
+            std::vector<int> flip;
+            if (q < 3 || q > 36)
+                throw std::invalid_argument("Для основания порядка 3q² требуется 3 ≤ q ≤ 36");
+            auto chords = double_start::three_groups(3 * q * q, 2 * q, &flip);
+            return std::make_pair(std::move(chords), std::move(flip));
+        },
+        py::arg("q"), py::call_guard<py::gil_scoped_release>());
     m.def("search", &search_py, py::arg("n"), py::arg("k"), py::arg("w"), py::arg("l"),
           py::arg("chords"), py::arg("external"), py::arg("cap"), py::arg("target"), py::arg("ms"),
           py::arg("seed"), py::arg("state") = py::bytes(""), py::arg("options") = py::dict());

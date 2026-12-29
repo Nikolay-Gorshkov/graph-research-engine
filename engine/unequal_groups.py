@@ -396,7 +396,20 @@ def four_candidate(n, k, w):
                 return _parabola(w - 1, r)
             from . import group_lift
 
-            return _circulant(n, k, w - 1) or group_lift.optimal(n, k, w)
+            if special := _circulant(n, k, w - 1) or group_lift.optimal(n, k, w):
+                return special
+            if w == 4 and n * w <= 4096:
+                # На любом гамильтоновом основании три класса по модулю
+                # три доминируют благодаря двум соседям по циклу. Для
+                # диаметра четыре достаточно пройти 1+1+2 шага. При
+                # неудаче старта об отсутствии основания выводов нет.
+                from . import _native
+
+                start = _native.search(n, k, 1, 0, (), (), 0, 2, 0, 0, b"", {})
+                if start["diameter"] == 2:
+                    return pairs(start["chords"]), layer_coloring._join(
+                        n, w, [range(i, n, 3) for i in range(3)]
+                    )
         return None
     h = tuple((x, y) for x, y in combinations(range(n), 2) if y - x in (4, 17, 24, 31, 44))
     return h, layer_coloring._join(n, w, [range(i, n, 3) for i in range(3)])

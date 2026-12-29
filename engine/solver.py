@@ -478,7 +478,9 @@ def prepare(db, sid, t, cfg, ms):
         improve = t["ub"] > goal and _fixed_edges(n, w, h, candidate) is not None
     elif t["ub"] and not t["proved"] and 2 <= l < w - 1 and t["ub"] > 2:
         e = sparse_layers.construct(n, k, w, l, h)
-        improve = e is not None and (t["ub"] > 3 or check(n, k, w, l, h, e)["diameter"] < t["ub"])
+        # Циклический старт может дать и четыре. Повтор той же четвёрки
+        # вместо продолжения поиска зациклил бы открытую ветвь R.
+        improve = e is not None and (t["ub"] > 4 or check(n, k, w, l, h, e)["diameter"] < t["ub"])
     elif t["ub"] and t["ub"] > 3 and not t["proved"] and layer_design.applies(n, k, w, l):
         cycles = layer_design.complement_cycles(rebuild(n, k, 1, 0, h))
         improve = t["ub"] > 4 or layer_design.design(tuple(map(len, cycles))) is not None

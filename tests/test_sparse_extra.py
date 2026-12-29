@@ -100,3 +100,14 @@ def test_old_four_bound():
                             n, k, w, l, parent["chords"], (), parent["diameter"], 2, 0, 0, b"", {}
                         )
                         assert old["diameter"] >= 4
+
+
+@pytest.mark.parametrize("case", [(13, 4, 7, 2), (44, 5, 8, 6), (38, 16, 12, 2), (38, 6, 7, 4)])
+def test_resume_four(case, tmp_path):
+    """После верхней оценки четыре тот же старт не подменяет поиск."""
+    from research import benchmark_layers, compare_next
+
+    with archive.writer(tmp_path) as db:
+        row = compare_next.measure(db, benchmark_layers, "sparse", *case)
+    assert row["ub"] == 4 and not row["proved"]
+    assert row["steps"] > 0 and row["final_ub"] <= 4

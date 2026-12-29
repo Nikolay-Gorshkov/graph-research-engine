@@ -150,6 +150,9 @@ def measure(db, protocol, family, n, k, w, l):
                     raise ValueError("Превышен бюджет отжига")
             final = archive.task(db, q["id"])
     audit.audit(db)
+    # Совместное построение Q иногда одновременно улучшает P.
+    # Сравниваем действующие пределы после публикации обоих стартов.
+    parent = archive.task(db, parent["id"])
     chords, external, _, _ = out["results"][0]
     return dict(
         family=family,

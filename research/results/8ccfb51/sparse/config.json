@@ -1,0 +1,51 @@
+{
+  "builds": {
+    "base": {
+      "revision": "8471722a78a1f486447e2120170efe10a2db67b0",
+      "sources": "48d31c82ed5cefbc30aaa43816caf45000f20da86fd1fa09f948a7af36e6710f",
+      "binary": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6"
+    },
+    "candidate": {
+      "revision": "8ccfb51d03896eb93917f7270b86acfdb20f08b2",
+      "sources": "00eeb5b81ba6968d977ee85d1d177f8574e6c50913a82ffe78dabfd9f0f2607a",
+      "binary": "c90289334d548daad1eda39ef153130a84ef240ada4e34530766017c47441ae8"
+    }
+  },
+  "summary": {
+    "initial": {
+      "points": 56,
+      "base_proved": 25,
+      "candidate_proved": 46,
+      "improved": 28,
+      "worse": 0,
+      "lost_proofs": 0,
+      "direct_new": 19,
+      "direct_worse": 0
+    },
+    "neighbors": {
+      "points": 313,
+      "base_proved": 44,
+      "candidate_proved": 114,
+      "improved": 174,
+      "worse": 0,
+      "lost_proofs": 0,
+      "direct_new": 74,
+      "direct_worse": 0
+    }
+  },
+  "python": "3.12.8 | packaged by Anaconda, Inc. | (main, Dec 11 2024, 10:37:40) [Clang 14.0.6 ]",
+  "interpreter": ".venv/bin/python",
+  "solver": {
+    "engine": "anneal",
+    "strategy": "proof",
+    "batch": 64,
+    "seed": 20261229,
+    "steps": 1000,
+    "joint": false
+  },
+  "source": "b78255373873f69ee1e546badb4ade601e4bf899e63c976e628d4528335b78cd",
+  "rounds": 25,
+  "overlap": 6,
+  "driver": "2b306767e5af8316ef10a527395301f9e91bd642bc857ab44d210392af70aa9c",
+  "checks": "6e7269d8c52bbaa5d728d70f123470bfa2e5d7b4dbf7a9efdb7813eb2b6b3662"
+}

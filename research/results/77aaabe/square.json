@@ -1,0 +1,3393 @@
+{
+  "summary": {
+    "cases": 80,
+    "p2": 80,
+    "q4": 80,
+    "free3": 42,
+    "separated": 42,
+    "separated_m_r": [
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        9
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        5,
+        5
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        5,
+        9
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        6,
+        5
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        6,
+        8
+      ],
+      [
+        6,
+        9
+      ],
+      [
+        7,
+        3
+      ],
+      [
+        7,
+        5
+      ],
+      [
+        7,
+        7
+      ],
+      [
+        8,
+        3
+      ],
+      [
+        8,
+        4
+      ],
+      [
+        8,
+        5
+      ],
+      [
+        8,
+        7
+      ],
+      [
+        9,
+        3
+      ],
+      [
+        9,
+        5
+      ],
+      [
+        10,
+        3
+      ],
+      [
+        10,
+        4
+      ],
+      [
+        10,
+        5
+      ],
+      [
+        11,
+        3
+      ],
+      [
+        11,
+        5
+      ],
+      [
+        12,
+        3
+      ],
+      [
+        12,
+        4
+      ],
+      [
+        12,
+        5
+      ],
+      [
+        13,
+        3
+      ],
+      [
+        14,
+        3
+      ],
+      [
+        14,
+        4
+      ],
+      [
+        15,
+        3
+      ],
+      [
+        16,
+        3
+      ],
+      [
+        17,
+        3
+      ],
+      [
+        18,
+        3
+      ],
+      [
+        19,
+        3
+      ],
+      [
+        20,
+        3
+      ]
+    ],
+    "q": {
+      "unknown": 0,
+      "upper": 0,
+      "fixed_proved": 80,
+      "cylinder_pairs": 204005211
+    },
+    "free": {
+      "unknown": 0,
+      "upper": 38,
+      "fixed_proved": 80,
+      "cylinder_pairs": 204005211
+    }
+  },
+  "results": [
+    {
+      "m": 3,
+      "r": 3,
+      "n": 27,
+      "k": 6,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          81,
+          270
+        ],
+        "full": [
+          378,
+          1728,
+          3468,
+          204
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          81,
+          216,
+          54
+        ],
+        "full": [
+          378,
+          1512,
+          3888
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 4,
+      "n": 48,
+      "k": 8,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          192,
+          936
+        ],
+        "full": [
+          864,
+          5280,
+          11520,
+          672
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          192,
+          936
+        ],
+        "full": [
+          864,
+          5280,
+          11520,
+          672
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 5,
+      "n": 75,
+      "k": 10,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          375,
+          2400
+        ],
+        "full": [
+          1650,
+          12600,
+          29076,
+          1524
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          375,
+          2400
+        ],
+        "full": [
+          1650,
+          12600,
+          29076,
+          1524
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 6,
+      "n": 108,
+      "k": 12,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          648,
+          5130
+        ],
+        "full": [
+          2808,
+          25308,
+          48456,
+          16524
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          648,
+          5130
+        ],
+        "full": [
+          2808,
+          25308,
+          48456,
+          16524
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 7,
+      "n": 147,
+      "k": 14,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1029,
+          9702
+        ],
+        "full": [
+          4410,
+          47040,
+          116244,
+          4884
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          1029,
+          9702
+        ],
+        "full": [
+          4410,
+          47040,
+          116244,
+          4884
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 8,
+      "n": 192,
+      "k": 16,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1536,
+          16800
+        ],
+        "full": [
+          6528,
+          79488,
+          200880,
+          7632
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          1536,
+          16800
+        ],
+        "full": [
+          6528,
+          79488,
+          200880,
+          7632
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 9,
+      "n": 243,
+      "k": 18,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2187,
+          27216
+        ],
+        "full": [
+          9234,
+          126360,
+          325060,
+          11252
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2187,
+          22356,
+          4860
+        ],
+        "full": [
+          9234,
+          106920,
+          355752
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 10,
+      "n": 300,
+      "k": 20,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3000,
+          41850
+        ],
+        "full": [
+          12600,
+          189840,
+          395133,
+          121827
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          3000,
+          41850
+        ],
+        "full": [
+          12600,
+          189840,
+          395133,
+          121827
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 11,
+      "n": 363,
+      "k": 22,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3993,
+          61710
+        ],
+        "full": [
+          16698,
+          278784,
+          736356,
+          21588
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          3993,
+          61710
+        ],
+        "full": [
+          16698,
+          278784,
+          736356,
+          21588
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 12,
+      "n": 432,
+      "k": 24,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5184,
+          87912
+        ],
+        "full": [
+          21600,
+          389550,
+          792351,
+          288627
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          5184,
+          87912
+        ],
+        "full": [
+          21600,
+          389550,
+          792351,
+          288627
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 13,
+      "n": 507,
+      "k": 26,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          6591,
+          121680
+        ],
+        "full": [
+          27378,
+          539448,
+          1451700,
+          36852
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          6591,
+          121680
+        ],
+        "full": [
+          27378,
+          539448,
+          1451700,
+          36852
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 14,
+      "n": 588,
+      "k": 28,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          8232,
+          164346
+        ],
+        "full": [
+          34104,
+          715888,
+          1407339,
+          607445
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          8232,
+          164346
+        ],
+        "full": [
+          34104,
+          715888,
+          1407339,
+          607445
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 15,
+      "n": 675,
+      "k": 30,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          10125,
+          217350
+        ],
+        "full": [
+          41850,
+          943840,
+          1979148,
+          678812
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          10125,
+          217350
+        ],
+        "full": [
+          41850,
+          943840,
+          1979148,
+          678812
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 16,
+      "n": 768,
+      "k": 32,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          12288,
+          282240
+        ],
+        "full": [
+          50688,
+          1227264,
+          3368016,
+          71088
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          12288,
+          282240
+        ],
+        "full": [
+          50688,
+          1227264,
+          3368016,
+          71088
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 17,
+      "n": 867,
+      "k": 34,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          14739,
+          360672
+        ],
+        "full": [
+          60690,
+          1560600,
+          4304484,
+          86004
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          14739,
+          360672
+        ],
+        "full": [
+          60690,
+          1560600,
+          4304484,
+          86004
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 3,
+      "r": 18,
+      "n": 972,
+      "k": 36,
+      "w": 4,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          17496,
+          454410
+        ],
+        "full": [
+          71928,
+          1944538,
+          4008370,
+          1531492
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          17496,
+          454410
+        ],
+        "full": [
+          71928,
+          1944538,
+          4008370,
+          1531492
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 3,
+      "n": 36,
+      "k": 9,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          162,
+          468
+        ],
+        "full": [
+          900,
+          3780,
+          8100,
+          3330
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          162,
+          396,
+          72
+        ],
+        "full": [
+          900,
+          3600,
+          11610
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 4,
+      "n": 64,
+      "k": 12,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          384,
+          1632
+        ],
+        "full": [
+          2080,
+          11520,
+          26040,
+          11400
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          384,
+          1392,
+          240
+        ],
+        "full": [
+          2080,
+          10800,
+          38160
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 5,
+      "n": 100,
+      "k": 15,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          750,
+          4200
+        ],
+        "full": [
+          4000,
+          27500,
+          64350,
+          28900
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          750,
+          3600,
+          600
+        ],
+        "full": [
+          4000,
+          25500,
+          95250
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 6,
+      "n": 144,
+      "k": 18,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1296,
+          9000
+        ],
+        "full": [
+          6840,
+          57960,
+          169362,
+          24678
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          1296,
+          9000
+        ],
+        "full": [
+          6840,
+          57960,
+          169362,
+          24678
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 7,
+      "n": 196,
+      "k": 21,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2058,
+          17052
+        ],
+        "full": [
+          10780,
+          102900,
+          251160,
+          114870
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          2058,
+          17052
+        ],
+        "full": [
+          10780,
+          102900,
+          251160,
+          114870
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 8,
+      "n": 256,
+      "k": 24,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3072,
+          29568
+        ],
+        "full": [
+          16000,
+          174080,
+          430800,
+          197680
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          3072,
+          29568
+        ],
+        "full": [
+          16000,
+          174080,
+          430800,
+          197680
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 9,
+      "n": 324,
+      "k": 27,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4374,
+          47952
+        ],
+        "full": [
+          22680,
+          277020,
+          693090,
+          318600
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          4374,
+          41472,
+          6480
+        ],
+        "full": [
+          22680,
+          251100,
+          1037610
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 10,
+      "n": 400,
+      "k": 30,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          6000,
+          73800
+        ],
+        "full": [
+          31000,
+          429000,
+          1358232,
+          180768
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          6000,
+          73800
+        ],
+        "full": [
+          31000,
+          429000,
+          1358232,
+          180768
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 11,
+      "n": 484,
+      "k": 33,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          7986,
+          108900
+        ],
+        "full": [
+          41140,
+          612260,
+          1556940,
+          716650
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          7986,
+          108900
+        ],
+        "full": [
+          41140,
+          612260,
+          1556940,
+          716650
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 12,
+      "n": 576,
+      "k": 36,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          10368,
+          155232
+        ],
+        "full": [
+          53280,
+          879840,
+          2850728,
+          361912
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          10368,
+          155232
+        ],
+        "full": [
+          53280,
+          879840,
+          2850728,
+          361912
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 13,
+      "n": 676,
+      "k": 39,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          13182,
+          214968
+        ],
+        "full": [
+          67600,
+          1186380,
+          3051750,
+          1404780
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          13182,
+          214968
+        ],
+        "full": [
+          67600,
+          1186380,
+          3051750,
+          1404780
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 4,
+      "r": 14,
+      "n": 784,
+      "k": 42,
+      "w": 5,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          16464,
+          290472
+        ],
+        "full": [
+          84280,
+          1617000,
+          5208120,
+          771840
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          16464,
+          290472
+        ],
+        "full": [
+          84280,
+          1617000,
+          5208120,
+          771840
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 3,
+      "n": 45,
+      "k": 12,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          270,
+          720
+        ],
+        "full": [
+          1755,
+          7290,
+          20178,
+          7092
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          270,
+          630,
+          90
+        ],
+        "full": [
+          1755,
+          7020,
+          27540
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 4,
+      "n": 80,
+      "k": 16,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          640,
+          2520
+        ],
+        "full": [
+          4080,
+          22800,
+          68688,
+          19392
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          640,
+          2520
+        ],
+        "full": [
+          4080,
+          22800,
+          68688,
+          19392
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 5,
+      "n": 125,
+      "k": 20,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1250,
+          6500
+        ],
+        "full": [
+          7875,
+          52500,
+          156780,
+          63720
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1250,
+          5750,
+          750
+        ],
+        "full": [
+          7875,
+          49500,
+          223500
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 6,
+      "n": 180,
+      "k": 24,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2160,
+          13950
+        ],
+        "full": [
+          13500,
+          109620,
+          386686,
+          72854
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          2160,
+          13950
+        ],
+        "full": [
+          13500,
+          109620,
+          386686,
+          72854
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 7,
+      "n": 245,
+      "k": 28,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3430,
+          26460
+        ],
+        "full": [
+          21315,
+          195510,
+          604590,
+          258300
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          3430,
+          23520,
+          2940
+        ],
+        "full": [
+          21315,
+          182280,
+          876120
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 8,
+      "n": 320,
+      "k": 32,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5120,
+          45920
+        ],
+        "full": [
+          31680,
+          329280,
+          999312,
+          481968
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          5120,
+          45920
+        ],
+        "full": [
+          31680,
+          329280,
+          999312,
+          481968
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 9,
+      "n": 405,
+      "k": 36,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          7290,
+          74520
+        ],
+        "full": [
+          44955,
+          524880,
+          1656072,
+          725328
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          7290,
+          66420,
+          8100
+        ],
+        "full": [
+          44955,
+          486000,
+          2420280
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 10,
+      "n": 500,
+      "k": 40,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          10000,
+          114750
+        ],
+        "full": [
+          61500,
+          808500,
+          3077860,
+          550640
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          10000,
+          114750
+        ],
+        "full": [
+          61500,
+          808500,
+          3077860,
+          550640
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 5,
+      "r": 11,
+      "n": 605,
+      "k": 44,
+      "w": 6,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          13310,
+          169400
+        ],
+        "full": [
+          81675,
+          1157970,
+          3701610,
+          1645380
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          13310,
+          169400
+        ],
+        "full": [
+          81675,
+          1157970,
+          3701610,
+          1645380
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 3,
+      "n": 54,
+      "k": 15,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          405,
+          1026
+        ],
+        "full": [
+          3024,
+          12474,
+          39753,
+          16002
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          405,
+          918,
+          108
+        ],
+        "full": [
+          3024,
+          12096,
+          56133
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 4,
+      "n": 96,
+      "k": 20,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          960,
+          3600
+        ],
+        "full": [
+          7056,
+          37968,
+          126672,
+          53760
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          960,
+          3240,
+          360
+        ],
+        "full": [
+          7056,
+          36120,
+          182280
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 5,
+      "n": 150,
+      "k": 25,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1875,
+          9300
+        ],
+        "full": [
+          13650,
+          89250,
+          320005,
+          127820
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1875,
+          8400,
+          900
+        ],
+        "full": [
+          13650,
+          85050,
+          452025
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 6,
+      "n": 216,
+      "k": 30,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3240,
+          19980
+        ],
+        "full": [
+          23436,
+          179172,
+          489384,
+          450324
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          3240,
+          19980
+        ],
+        "full": [
+          23436,
+          179172,
+          489384,
+          450324
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 7,
+      "n": 294,
+      "k": 35,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5145,
+          37926
+        ],
+        "full": [
+          37044,
+          331338,
+          1259937,
+          488334
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          5145,
+          34398,
+          3528
+        ],
+        "full": [
+          37044,
+          312816,
+          1766793
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 8,
+      "n": 384,
+      "k": 40,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          7680,
+          65856
+        ],
+        "full": [
+          55104,
+          555072,
+          1510656,
+          1490496
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          7680,
+          59808,
+          6048
+        ],
+        "full": [
+          55104,
+          526176,
+          3030048
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 6,
+      "r": 9,
+      "n": 486,
+      "k": 45,
+      "w": 7,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          10935,
+          106920
+        ],
+        "full": [
+          78246,
+          894726,
+          3106026,
+          1706103
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          10935,
+          97200,
+          9720
+        ],
+        "full": [
+          78246,
+          833490,
+          4873365
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 3,
+      "n": 63,
+      "k": 18,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          567,
+          1386
+        ],
+        "full": [
+          4788,
+          19656,
+          77328,
+          24984
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          567,
+          1260,
+          126
+        ],
+        "full": [
+          4788,
+          19152,
+          102816
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 4,
+      "n": 112,
+      "k": 24,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1344,
+          4872
+        ],
+        "full": [
+          11200,
+          59584,
+          224320,
+          105856
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          1344,
+          4872
+        ],
+        "full": [
+          11200,
+          59584,
+          224320,
+          105856
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 5,
+      "n": 175,
+      "k": 30,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2625,
+          12600
+        ],
+        "full": [
+          21700,
+          140000,
+          610480,
+          207120
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2625,
+          11550,
+          1050
+        ],
+        "full": [
+          21700,
+          134400,
+          823200
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 6,
+      "n": 252,
+      "k": 36,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4536,
+          27090
+        ],
+        "full": [
+          37296,
+          287280,
+          1134000,
+          572544
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          4536,
+          27090
+        ],
+        "full": [
+          37296,
+          287280,
+          1134000,
+          572544
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 7,
+      "n": 343,
+      "k": 42,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          7203,
+          51450
+        ],
+        "full": [
+          58996,
+          518616,
+          2377872,
+          807912
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          7203,
+          47334,
+          4116
+        ],
+        "full": [
+          58996,
+          493920,
+          3210480
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 7,
+      "r": 8,
+      "n": 448,
+      "k": 48,
+      "w": 8,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          10752,
+          89376
+        ],
+        "full": [
+          87808,
+          876288,
+          3262208,
+          2194432
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          10752,
+          89376
+        ],
+        "full": [
+          87808,
+          876288,
+          3262208,
+          2194432
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 8,
+      "r": 3,
+      "n": 72,
+      "k": 21,
+      "w": 9,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          756,
+          1800
+        ],
+        "full": [
+          7128,
+          29160,
+          125442,
+          47898
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          756,
+          1656,
+          144
+        ],
+        "full": [
+          7128,
+          28512,
+          173988
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 8,
+      "r": 4,
+      "n": 128,
+      "k": 28,
+      "w": 9,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1792,
+          6336
+        ],
+        "full": [
+          16704,
+          88128,
+          364464,
+          193680
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1792,
+          5856,
+          480
+        ],
+        "full": [
+          16704,
+          84960,
+          561312
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 8,
+      "r": 5,
+      "n": 200,
+      "k": 35,
+      "w": 9,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3500,
+          16400
+        ],
+        "full": [
+          32400,
+          207000,
+          1017360,
+          362340
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          3500,
+          15200,
+          1200
+        ],
+        "full": [
+          32400,
+          199800,
+          1386900
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 8,
+      "r": 6,
+      "n": 288,
+      "k": 42,
+      "w": 9,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          6048,
+          35280
+        ],
+        "full": [
+          55728,
+          423792,
+          1885356,
+          993060
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          6048,
+          35280
+        ],
+        "full": [
+          55728,
+          423792,
+          1885356,
+          993060
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 8,
+      "r": 7,
+      "n": 392,
+      "k": 49,
+      "w": 9,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          9604,
+          67032
+        ],
+        "full": [
+          88200,
+          765576,
+          4024062,
+          1343790
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          9604,
+          62328,
+          4704
+        ],
+        "full": [
+          88200,
+          733824,
+          5399604
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 9,
+      "r": 3,
+      "n": 81,
+      "k": 24,
+      "w": 10,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          972,
+          2268
+        ],
+        "full": [
+          10125,
+          41310,
+          210420,
+          65790
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          972,
+          2106,
+          162
+        ],
+        "full": [
+          10125,
+          40500,
+          277020
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 9,
+      "r": 4,
+      "n": 144,
+      "k": 32,
+      "w": 10,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2304,
+          7992
+        ],
+        "full": [
+          23760,
+          124560,
+          580560,
+          307200
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          2304,
+          7992
+        ],
+        "full": [
+          23760,
+          124560,
+          580560,
+          307200
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 9,
+      "r": 5,
+      "n": 225,
+      "k": 40,
+      "w": 10,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4500,
+          20700
+        ],
+        "full": [
+          46125,
+          292500,
+          1679400,
+          512100
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          4500,
+          19350,
+          1350
+        ],
+        "full": [
+          46125,
+          283500,
+          2200500
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 9,
+      "r": 6,
+      "n": 324,
+      "k": 48,
+      "w": 10,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          7776,
+          44550
+        ],
+        "full": [
+          79380,
+          594540,
+          2699820,
+          1873440
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          7776,
+          44550
+        ],
+        "full": [
+          79380,
+          594540,
+          2699820,
+          1873440
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 10,
+      "r": 3,
+      "n": 90,
+      "k": 27,
+      "w": 11,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1215,
+          2790
+        ],
+        "full": [
+          13860,
+          56430,
+          306999,
+          112266
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1215,
+          2610,
+          180
+        ],
+        "full": [
+          13860,
+          55440,
+          420255
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 10,
+      "r": 4,
+      "n": 160,
+      "k": 36,
+      "w": 11,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2880,
+          9840
+        ],
+        "full": [
+          32560,
+          169840,
+          851312,
+          494208
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2880,
+          9240,
+          600
+        ],
+        "full": [
+          32560,
+          165000,
+          1350360
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 10,
+      "r": 5,
+      "n": 250,
+      "k": 45,
+      "w": 11,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5625,
+          25500
+        ],
+        "full": [
+          63250,
+          398750,
+          2501895,
+          815980
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          5625,
+          24000,
+          1500
+        ],
+        "full": [
+          63250,
+          387750,
+          3328875
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 10,
+      "r": 6,
+      "n": 360,
+      "k": 54,
+      "w": 11,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          9720,
+          54900
+        ],
+        "full": [
+          108900,
+          809820,
+          4089096,
+          2831004
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          9720,
+          54900
+        ],
+        "full": [
+          108900,
+          809820,
+          4089096,
+          2831004
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 11,
+      "r": 3,
+      "n": 99,
+      "k": 30,
+      "w": 12,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1485,
+          3366
+        ],
+        "full": [
+          18414,
+          74844,
+          468360,
+          143460
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1485,
+          3168,
+          198
+        ],
+        "full": [
+          18414,
+          73656,
+          613008
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 11,
+      "r": 4,
+      "n": 176,
+      "k": 40,
+      "w": 12,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3520,
+          11880
+        ],
+        "full": [
+          43296,
+          224928,
+          1221408,
+          739584
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          3520,
+          11880
+        ],
+        "full": [
+          43296,
+          224928,
+          1221408,
+          739584
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 11,
+      "r": 5,
+      "n": 275,
+      "k": 50,
+      "w": 12,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          6875,
+          30800
+        ],
+        "full": [
+          84150,
+          528000,
+          3765000,
+          1066200
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          6875,
+          29150,
+          1650
+        ],
+        "full": [
+          84150,
+          514800,
+          4844400
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 12,
+      "r": 3,
+      "n": 108,
+      "k": 33,
+      "w": 13,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          1782,
+          3996
+        ],
+        "full": [
+          23868,
+          96876,
+          638352,
+          225810
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          1782,
+          3780,
+          216
+        ],
+        "full": [
+          23868,
+          95472,
+          865566
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 12,
+      "r": 4,
+      "n": 192,
+      "k": 44,
+      "w": 13,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4224,
+          14112
+        ],
+        "full": [
+          56160,
+          290784,
+          1691872,
+          1074944
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          4224,
+          13392,
+          720
+        ],
+        "full": [
+          56160,
+          283920,
+          2773680
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 12,
+      "r": 5,
+      "n": 300,
+      "k": 55,
+      "w": 13,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          8250,
+          36600
+        ],
+        "full": [
+          109200,
+          682500,
+          5219890,
+          1591460
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          8250,
+          34800,
+          1800
+        ],
+        "full": [
+          109200,
+          666900,
+          6826950
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 13,
+      "r": 3,
+      "n": 117,
+      "k": 36,
+      "w": 14,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2106,
+          4680
+        ],
+        "full": [
+          30303,
+          122850,
+          911988,
+          275562
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2106,
+          4446,
+          234
+        ],
+        "full": [
+          30303,
+          121212,
+          1189188
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 13,
+      "r": 4,
+      "n": 208,
+      "k": 48,
+      "w": 14,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4992,
+          16536
+        ],
+        "full": [
+          71344,
+          368368,
+          2284240,
+          1514464
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          4992,
+          16536
+        ],
+        "full": [
+          71344,
+          368368,
+          2284240,
+          1514464
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 14,
+      "r": 3,
+      "n": 126,
+      "k": 39,
+      "w": 15,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2457,
+          5418
+        ],
+        "full": [
+          37800,
+          153090,
+          1185525,
+          408690
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2457,
+          5166,
+          252
+        ],
+        "full": [
+          37800,
+          151200,
+          1596105
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 14,
+      "r": 4,
+      "n": 224,
+      "k": 52,
+      "w": 15,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5824,
+          19152
+        ],
+        "full": [
+          89040,
+          458640,
+          3017280,
+          2078160
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          5824,
+          18312,
+          840
+        ],
+        "full": [
+          89040,
+          449400,
+          5104680
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 15,
+      "r": 3,
+      "n": 135,
+      "k": 42,
+      "w": 16,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          2835,
+          6210
+        ],
+        "full": [
+          46440,
+          187920,
+          1614240,
+          483120
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          2835,
+          5940,
+          270
+        ],
+        "full": [
+          46440,
+          185760,
+          2099520
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 15,
+      "r": 4,
+      "n": 240,
+      "k": 56,
+      "w": 16,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          6720,
+          21960
+        ],
+        "full": [
+          109440,
+          562560,
+          3911296,
+          2787584
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "upper",
+        "base": [
+          6720,
+          21960
+        ],
+        "full": [
+          109440,
+          562560,
+          3911296,
+          2787584
+        ],
+        "lower": 3,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 16,
+      "r": 3,
+      "n": 144,
+      "k": 45,
+      "w": 17,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3240,
+          7056
+        ],
+        "full": [
+          56304,
+          227664,
+          2026638,
+          684522
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          3240,
+          6768,
+          288
+        ],
+        "full": [
+          56304,
+          225216,
+          2713608
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 17,
+      "r": 3,
+      "n": 153,
+      "k": 48,
+      "w": 18,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          3672,
+          7956
+        ],
+        "full": [
+          67473,
+          272646,
+          2660148,
+          790614
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          3672,
+          7650,
+          306
+        ],
+        "full": [
+          67473,
+          269892,
+          3453516
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 18,
+      "r": 3,
+      "n": 162,
+      "k": 51,
+      "w": 19,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4131,
+          8910
+        ],
+        "full": [
+          80028,
+          323190,
+          3251907,
+          1080378
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          4131,
+          8586,
+          324
+        ],
+        "full": [
+          80028,
+          320112,
+          4335363
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 19,
+      "r": 3,
+      "n": 171,
+      "k": 54,
+      "w": 20,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          4617,
+          9918
+        ],
+        "full": [
+          94050,
+          379620,
+          4146840,
+          1225980
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          4617,
+          9576,
+          342
+        ],
+        "full": [
+          94050,
+          376200,
+          5376240
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    },
+    {
+      "m": 20,
+      "r": 3,
+      "n": 180,
+      "k": 57,
+      "w": 21,
+      "l": 1,
+      "q": {
+        "status": "minimum",
+        "base": [
+          5130,
+          10980
+        ],
+        "full": [
+          109620,
+          442260,
+          4963644,
+          1626786
+        ],
+        "lower": 4,
+        "fixed_lower": 4,
+        "fixed_proved": true
+      },
+      "free": {
+        "status": "minimum",
+        "base": [
+          5130,
+          10620,
+          360
+        ],
+        "full": [
+          109620,
+          438480,
+          6594210
+        ],
+        "lower": 3,
+        "fixed_lower": 3,
+        "fixed_proved": true
+      }
+    }
+  ]
+}

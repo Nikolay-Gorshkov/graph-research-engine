@@ -1,0 +1,161 @@
+{
+  "protocol": "88302109d3587f747b4c36a63ce5c970946b77c0",
+  "script": "912bf44a085b885168832e6b9636dd466b6bfdbf58cc559d888ad20fe5fef161",
+  "suite": "all",
+  "plan": "0bf6a74a53a10d82547deed2fd36cfec42529f6be6716e355d4ad6227bd28f09",
+  "csv": "0ad2b69866b0774c09b463786977d771e3a5f711f49c6d9436c6ded9fbe757e6",
+  "python": "3.12.8 | packaged by Anaconda, Inc. | (main, Dec 11 2024, 10:37:40) [Clang 14.0.6 ]",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "builds": {
+    "base": {
+      "sources": "4743f91d14ea7cb4242ba3b8dc1e1f34cae4b313e2e5f303aa602d04da35b766",
+      "native": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6",
+      "revision": "8471722a78a1f486447e2120170efe10a2db67b0"
+    },
+    "candidate": {
+      "sources": "e3b3f52deed5e2a3bf1967a9d03a153390cd7556c6bc0996f60d494a9256341c",
+      "native": "3023aaa97654d39fc8a01c50e8aab1c0746e312c3b05a084a56dce563566bcfe",
+      "revision": "2c874e5a6430283425b93f820dfe0afd0f455688"
+    }
+  },
+  "summary": {
+    "legacy": {
+      "n": 256,
+      "proved": [
+        185,
+        201
+      ],
+      "final_proved": [
+        199,
+        207
+      ],
+      "steps": [
+        58021,
+        48326
+      ],
+      "provisional": [
+        2,
+        2
+      ],
+      "proved_gained": 16,
+      "proved_lost": 0,
+      "final_proved_gained": 8,
+      "final_proved_lost": 0
+    },
+    "matching": {
+      "n": 64,
+      "proved": [
+        50,
+        50
+      ],
+      "final_proved": [
+        53,
+        53
+      ],
+      "steps": [
+        11565,
+        11565
+      ],
+      "provisional": [
+        7,
+        5
+      ],
+      "proved_gained": 0,
+      "proved_lost": 0,
+      "final_proved_gained": 0,
+      "final_proved_lost": 0
+    },
+    "three": {
+      "n": 64,
+      "proved": [
+        64,
+        64
+      ],
+      "final_proved": [
+        64,
+        64
+      ],
+      "steps": [
+        0,
+        0
+      ],
+      "provisional": [
+        0,
+        0
+      ],
+      "proved_gained": 0,
+      "proved_lost": 0,
+      "final_proved_gained": 0,
+      "final_proved_lost": 0
+    },
+    "boundary": {
+      "n": 64,
+      "proved": [
+        38,
+        41
+      ],
+      "final_proved": [
+        38,
+        41
+      ],
+      "steps": [
+        0,
+        0
+      ],
+      "provisional": [
+        0,
+        0
+      ],
+      "proved_gained": 3,
+      "proved_lost": 0,
+      "final_proved_gained": 3,
+      "final_proved_lost": 0
+    },
+    "other": {
+      "n": 64,
+      "proved": [
+        39,
+        45
+      ],
+      "final_proved": [
+        41,
+        45
+      ],
+      "steps": [
+        20939,
+        17738
+      ],
+      "provisional": [
+        5,
+        4
+      ],
+      "proved_gained": 6,
+      "proved_lost": 0,
+      "final_proved_gained": 4,
+      "final_proved_lost": 0
+    },
+    "two": {
+      "n": 64,
+      "proved": [
+        64,
+        64
+      ],
+      "final_proved": [
+        64,
+        64
+      ],
+      "steps": [
+        0,
+        0
+      ],
+      "provisional": [
+        0,
+        0
+      ],
+      "proved_gained": 0,
+      "proved_lost": 0,
+      "final_proved_gained": 0,
+      "final_proved_lost": 0
+    }
+  }
+}

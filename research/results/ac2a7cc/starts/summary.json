@@ -1,0 +1,13 @@
+{
+  "cases": 1251,
+  "transitions": {
+    "3->2": 103,
+    "2->2": 992,
+    "3->3": 156
+  },
+  "changed_ties": 0,
+  "regressions": 0,
+  "checkpoints": 39,
+  "resume_failures": 0,
+  "explicit_changes": 0
+}

@@ -1,0 +1,21 @@
+{
+  "builds": {
+    "base": {
+      "revision": "8471722a78a1f486447e2120170efe10a2db67b0",
+      "sources": "48d31c82ed5cefbc30aaa43816caf45000f20da86fd1fa09f948a7af36e6710f",
+      "binary": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6"
+    },
+    "candidate": {
+      "revision": "ac2a7cc43ef5096fc30bfe0415c47c6b935cc1c9",
+      "sources": "28338ebbac29e1fb33b2fc800cbb2d8ca13c73abc89ce9d1fb101cd7498e72df",
+      "binary": "3023aaa97654d39fc8a01c50e8aab1c0746e312c3b05a084a56dce563566bcfe"
+    }
+  },
+  "seed": 20261229,
+  "rounds": 3,
+  "cases": 1251,
+  "driver": "e5838459ff9f1bb8a638b962c634beefc03e400e3530c43e6effa4752214c721",
+  "helper": "6e7269d8c52bbaa5d728d70f123470bfa2e5d7b4dbf7a9efdb7813eb2b6b3662",
+  "python": "3.12.8 | packaged by Anaconda, Inc. | (main, Dec 11 2024, 10:37:40) [Clang 14.0.6 ]",
+  "platform": "macOS-26.6.2-arm64-arm-64bit"
+}

@@ -1,0 +1,81 @@
+{
+  "interpreter": ".venv/bin/python",
+  "driver": "6e7269d8c52bbaa5d728d70f123470bfa2e5d7b4dbf7a9efdb7813eb2b6b3662",
+  "python": "3.12.8 | packaged by Anaconda, Inc. | (main, Dec 11 2024, 10:37:40) [Clang 14.0.6 ]",
+  "sqlite": "3.50.2",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "solver": {
+    "engine": "anneal",
+    "strategy": "proof",
+    "batch": 64,
+    "seed": 20261229,
+    "steps": 1000,
+    "joint": false
+  },
+  "builds": {
+    "base": {
+      "revision": "8471722a78a1f486447e2120170efe10a2db67b0",
+      "sources": "48d31c82ed5cefbc30aaa43816caf45000f20da86fd1fa09f948a7af36e6710f",
+      "binary": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6"
+    },
+    "candidate": {
+      "revision": "49a60cb453c2d61b3943a14aecc7c7121d8e014f",
+      "sources": "5d93aaf1eccdbbfc3f4ba6ebae9852d66a9c3359af6647270df58f51e4aeb8a1",
+      "binary": "cb84c99637d2184f1ccad67b4edca29e334520f0884341bc0016a6bceafe82d6"
+    }
+  },
+  "cases": {
+    "complete16": [
+      256,
+      255,
+      16,
+      1
+    ],
+    "matching12": [
+      256,
+      254,
+      12,
+      1
+    ],
+    "half12": [
+      256,
+      128,
+      12,
+      1
+    ],
+    "matching8": [
+      128,
+      126,
+      8,
+      2
+    ],
+    "odd4": [
+      255,
+      252,
+      4,
+      3
+    ],
+    "matching3": [
+      128,
+      126,
+      3,
+      2
+    ],
+    "small3": [
+      96,
+      94,
+      3,
+      2
+    ],
+    "control5": [
+      24,
+      20,
+      5,
+      1
+    ]
+  },
+  "rounds": 4,
+  "timeout": 10,
+  "stress": false,
+  "suite": "dense"
+}

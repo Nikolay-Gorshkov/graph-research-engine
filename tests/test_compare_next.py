@@ -39,6 +39,17 @@ def test_history(tmp_path):
     assert check.old_cases(tmp_path) == {(4, 3, 1, 0), (4, 3, 2, 1)}
 
 
+def test_closed_fixed_does_not_close_joint(tmp_path):
+    from engine import archive
+    from research import benchmark_layers
+
+    with archive.writer(tmp_path) as db:
+        row = check.measure(db, benchmark_layers, "boundary", 34, 14, 7, 6)
+    assert row["closed_parents"] == 1
+    assert not row["final_proved"] and not row["steps"]
+    assert (row["lb"], row["final_ub"]) == (2, 3)
+
+
 def test_paired_regression():
     row = dict(family="two", n=38, k=19, w=2, l=1, seed=1, cap=2, final_ub=2, lb=2, provisional=0)
     good = dict(row, proved=1, final_proved=1, steps=0)

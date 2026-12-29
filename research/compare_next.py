@@ -3,7 +3,9 @@
 .venv/bin/python -B research/compare_next.py --base 8830210 --candidate HEAD --out build/next
 Для незакоммиченных изменений укажите --candidate worktree. Ключ --plan только выводит
 набор входов. Режим --suite legacy повторяет старые 256, --suite next даёт 320 новых.
-Исходные таблицы, бюджет и код опыта зафиксированы в 8830210 для обеих сборок.
+Таблицы, бюджет и стартовый пакет взяты из 8830210 для обеих сборок.
+Если доказаны все текущие R, а Q ещё открыт, отжиг на них невозможен.
+Такой вход сохраняется как нерешённый, с нулём шагов и closed_parents=1.
 
 Новая выборка исключает все четвёрки N,K,W,L из CSV research на момент 8830210.
 Пять целевых серий по 64 входа. Итоги описывают эти серии при фиксированном seed,
@@ -29,7 +31,7 @@ FROZEN_RESULTS = "e50c506a31954e371c5b2dc2b8ae660e57c773b34895ef8497fd93454d24aa
 GROUPS = ("matching", "three", "boundary", "other", "two")
 KEYS = ("family", "n", "k", "w", "l")
 LEGACY = ("n", "k", "w", "l", "proved", "final_proved", "steps", "final_ub", "lb", "provisional")
-FIELDS = (*KEYS, "seed", "cap", *LEGACY[4:], "ub", "rules", "h_sha256", "e_sha256")
+FIELDS = (*KEYS, "seed", "cap", *LEGACY[4:], "ub", "rules", "h_sha256", "e_sha256", "closed_parents")
 
 
 def sha(data):
@@ -111,6 +113,66 @@ def plan(research, suite):
     return [case for case in old + new if case[0] == suite]
 
 
+def measure(db, protocol, family, n, k, w, l):
+    """Два старта и максимум один пакет отжига, включая отказ от уже решённой R."""
+    from engine import archive, audit, solver
+
+    cfg = dict(
+        engine="anneal", strategy="proof", batch=64, seed=protocol.SEED, steps=protocol.STEPS, joint=False
+    )
+    with db:
+        db.execute("INSERT INTO sessions(id,started,status) VALUES(1,'benchmark','running')")
+        _, _, parent = protocol.packet(db, archive.ensure(db, 1, n, k), cfg)
+        q = archive.ensure(db, 1, n, k, w, l, parent=parent["id"])
+        job, out, first = protocol.packet(db, q, cfg)
+    if job["key"] != "construct" or first["complete"]:
+        raise ValueError("Изменился стартовый пакет")
+    final, steps, closed = first, 0, 0
+    if not first["proved"]:
+        with db:
+            trial = solver.prepare(db, 1, dict(first), cfg, 0)
+            if trial is None:
+                children = db.execute(
+                    "SELECT r.proved FROM tasks r JOIN wheels h ON h.id=r.ref "
+                    "WHERE r.parent=? AND h.d=(SELECT ub FROM tasks WHERE id=?)",
+                    (q["id"], parent["id"]),
+                ).fetchall()
+                if not children or not all(row[0] for row in children):
+                    raise ValueError("Нет задания при открытой R")
+                closed = 1
+            else:
+                if trial["key"] != "search-anneal" or trial["state"] or trial["seed"] != job["seed"] + 31:
+                    raise ValueError("Изменились метод или начальное состояние отжига")
+                extra = solver.work(trial)
+                solver.commit(db, 1, trial, extra)
+                steps = extra["stats"]["steps"]
+                if not 0 <= steps <= protocol.STEPS:
+                    raise ValueError("Превышен бюджет отжига")
+            final = archive.task(db, q["id"])
+    audit.audit(db)
+    chords, external, _, _ = out["results"][0]
+    return dict(
+        family=family,
+        n=n,
+        k=k,
+        w=w,
+        l=l,
+        seed=job["seed"],
+        cap=parent["ub"],
+        lb=first["lb"],
+        ub=first["ub"],
+        proved=first["proved"],
+        provisional=first["provisional"],
+        steps=steps,
+        final_proved=final["proved"],
+        final_ub=final["ub"],
+        closed_parents=closed,
+        rules="+".join(s["id"] for s in json.loads(first["cert"]) if s["lb"] == first["lb"]),
+        h_sha256=sha(json.dumps(chords).encode()),
+        e_sha256=sha(json.dumps(external).encode()),
+    )
+
+
 def worker(research):
     """Отдельный интерпретатор с неизменным кодом опыта для измерения одной сборки."""
     repo = Path.cwd()
@@ -130,7 +192,7 @@ def worker(research):
     rows = []
     for case in json.load(sys.stdin):
         with tempfile.TemporaryDirectory() as tmp, archive.writer(tmp) as db:
-            result = benchmark_layers.measure(db, None, *case, (), 0)
+            result = measure(db, benchmark_layers, *case)
             rows.append({x: result[x] for x in FIELDS})
     native = sha(Path(_native.__file__).read_bytes())
     print(json.dumps(dict(sources=digest.hexdigest(), native=native, rows=rows)))

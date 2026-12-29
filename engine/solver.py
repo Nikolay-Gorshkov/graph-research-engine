@@ -128,6 +128,10 @@ def _lift_family(n, k, w, l):
         return "prism_shifts"
     if n == 2 * k + 2 and k % 4 in (1, 2) and w >= 3 and l >= max(3, w - 1):
         return "multilift"
+    if _pair_family(n, k, w, l):
+        # У этого семейства _selected возвращает три исходных согласованных
+        # паросочетания. Их достраивают один раз при фиксации основания.
+        return None
     if w >= 5 and w % 2 and l == w - 1 and n == 2 * k + w - 1:
         return "tight_layers"
     if multilift.applies(n, k, w, l):

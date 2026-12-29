@@ -1,6 +1,8 @@
 """Два одинаковых колеса диаметра два с L≥2 переходами на вершину.
 
 Сначала проверяем возможность построить граф сумм, см. _sums и prism_sums.even.
+Если прежние конструкции не подходят, используем также отражения из
+prism_sums.candidate или двойное накрытие из prism_cover.candidate.
 В остальных конструкциях S содержит 0 и все ориентированные шаги
 в колесе на Z_N. Для переходов
 x → tx + j при j ∈ J достаточны равенства S+S = Z_N и (S ∪ tS)+J = Z_N.
@@ -18,7 +20,7 @@ J=[0,L−1] квоты верны без ограничения на НОД, т�
 
 from math import gcd, isqrt
 
-from . import prism_sums
+from . import prism_cover, prism_sums
 
 
 def _intervals(n, k, l):
@@ -193,7 +195,12 @@ def applies(n, k, w, l):
     """Сохраняет неявный каталог для внешней степени N−1."""
     if w != 2 or l == n - 1 or not _valid(n, k, l):
         return False
-    return _width(n, k, l) > 0 or prism_sums.applies(n, k, l) or _differences(n, k, l) is not None
+    return (
+        _width(n, k, l) > 0
+        or prism_sums.applies(n, k, l)
+        or prism_cover.applies(n, k, l)
+        or _differences(n, k, l) is not None
+    )
 
 
 def candidate(n, k, l):
@@ -202,11 +209,13 @@ def candidate(n, k, l):
         return None
     if d := _width(n, k, l):
         return _sums(n, k, l, d)
-    if prism_sums.applies(n, k, l):
-        return prism_sums.even(n, k, l)
+    if previous := prism_sums.even(n, k, l):
+        return previous
     plan = _differences(n, k, l)
     if plan is None:
-        return None
+        if prism_cover.applies(n, k, l):
+            return prism_cover.candidate(n, k, l)
+        return prism_sums.candidate(n, k, l)
     steps, t, shifts = plan
     chords = []
     for step in steps:

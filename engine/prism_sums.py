@@ -7,10 +7,15 @@ B+(J∪(−J))=Z_N. Действительно, x−y=b−b' даёт общег
 потребовалась петля, достаточно одного ребра. Удаление петель снимает
 по единице степени у вершин с 2x∈B. Их соединяем паросочетанием
 из ранее свободных рёбер. Поскольку K<N−1, оба диаметра оптимальны.
+Ниже используется также вариант с отражениями вместо сдвигов.
+
+Смежность по суммам известна как Cayley sum graph, см. N. Alon,
+https://www.tau.ac.il/~nogaa/PDFS/sumset.pdf §3.1. Об условии B−B=Z_N
+см. T. Banakh и V. Gavrylkiv, https://arxiv.org/abs/1702.02631 .
 """
 
 
-def build(n, sums, repairs, order, shifts):
+def build(n, sums, repairs, order, shifts, *, reflected=False):
     """Перенумеровывает рёбра по гамильтонову циклу, заменив петли паросочетанием."""
     pos = [0] * n
     for i, x in enumerate(order):
@@ -25,7 +30,8 @@ def build(n, sums, repairs, order, shifts):
         i, j = sorted((pos[x], pos[y]))
         if 1 < j - i < n - 1:
             chords.append((i, j))
-    edges = tuple((i, n + pos[(x + shift) % n]) for i, x in enumerate(order) for shift in shifts)
+    sign = -1 if reflected else 1
+    edges = tuple((i, n + pos[(sign * (x + shift)) % n]) for i, x in enumerate(order) for shift in shifts)
     return tuple(sorted(chords)), edges
 
 
@@ -43,7 +49,7 @@ def _width(n, k, l):
 
 def applies(n, k, l):
     """Проверяет условия без построения рёбер."""
-    return _width(n, k, l) is not None
+    return _width(n, k, l) is not None or _reflects(n, k, l)
 
 
 def even(n, k, l):
@@ -98,3 +104,127 @@ def even(n, k, l):
     shifts = list(range(1, 2 * width, 2))
     shifts.extend(x for x in range(n) if x % 2 == 0 or x >= 2 * width)
     return build(n, sums, repairs, order, shifts[:l])
+
+
+def _reflects(n, k, l):
+    """Проверяет область отражений без построения рёбер."""
+    if not 2 <= l <= n or not 3 <= k < n // 2 or n < 12:
+        return False
+    if n % 2:
+        return n == 4 * k - 3 and not k % 2
+    return k >= (n + 3) // 4 + 1
+
+
+def _odd_reflection(n):
+    """Нечётное N=4K−3 при чётном K≥4.
+
+    При K=4 берём явный разностный базис. В остальном N=4h+1,
+    h=K−1≥5. Для A={1,h+1,...,2h−2,2h,3h+1} положим B=2A по модулю N.
+    Разности [h+1,2h−2] с собой и с 2h дают 1,...,h−1, с 1 и 3h+1
+    дают [h,2h−3] и [h+3,2h]. Последние интервалы стыкуются при h≥5.
+    Следовательно B−B=Z_N. Множество X=B∪(B+1) содержит 0,2,3,
+    [2h+1,4h−3] и 4h. Поэтому X∪(−X)=Z_N.
+
+    Две последовательные суммы a,a+1 дают путь с метками v,v+1,v−1,
+    v+2,v−2,..., где 2v=a. Оба конца имели петли. Соединяем их и
+    оставшиеся корни попарно по порядку. Новые суммы по модулю N
+    равны 1,h+3, нескольким нечётным числам выше 2h+1 и 4h−2.
+    Ни одной из них нет в B.
+    """
+    if n == 13:
+        sums = {0, 2, 3, 7}
+        repairs = [(1, 8), (0, 10)]
+        start = 1
+    else:
+        h = n // 4
+        start = 3 * h + 1
+        sums = {2, 2 * h + 1, *range(2 * h + 2, 4 * h - 3, 2), 4 * h}
+        roots = [1, *range(h + 2, 2 * h - 1), 2 * h]
+        repairs = [(start, h + 1), *zip(roots[::2], roots[1::2], strict=True)]
+    order = [start]
+    for j in range(1, n // 2 + 1):
+        order.extend(((start + j) % n, (start - j) % n))
+    return sums, repairs, order
+
+
+def _even_reflection(n, k):
+    """При N=2m≥12 достаточно K₀=⌈N/4⌉+1.
+
+    Для m≥10 берём B={2,m,m+2,m+3,m+5,...,2m−5 или 2m−4,2m−1}.
+    Тогда X=B∪(B+1) содержит 0,2,3, [m,2m−4] и 2m−1, откуда
+    X∪(−X)=Z_N. Проверим B−B по расстояниям до m.
+
+    При чётном m нечётные расстояния даёт разность нечётных сумм с m
+    и m+2. Чётные 4,...,m−4 получаются вычитанием прогрессии из 2m−1,
+    шаги 2,m−2,m — из {2,m,m+2}. При нечётном m разности прогрессии
+    с m,m+2 дают нечётные 1,...,m−4, разность сумм m и 2 даёт m−2.
+    Чётные 2,...,m−7
+    получаются внутри прогрессии, 6,...,m−1 — её разностями с 2 по
+    модулю N с обратным знаком. Последние диапазоны стыкуются при m≥11.
+
+    В обоих случаях две нечётные суммы на расстоянии 2 дают цикл
+    чередованием чётных и нечётных вершин. Для чётного m корни петель
+    в первом полуинтервале равны 1,m/2,m/2+1, для нечётного — 1 и
+    [(m+3)/2,m−2]. Соединяем 1 с указанным ниже корнем и повторяем
+    во втором полуинтервале. Номер каждой оставшейся пары отличается
+    на m, сумма по модулю N равна 0 либо лежит в [3,m−4]. Добавляем
+    любые новые нечётные суммы, кроме сумм исправляющих рёбер.
+    Таких добавлений хватает до K<m, поскольку исправляющих рёбер
+    не больше K₀. Малые N=12,14,16,18 проверены по всем парам в тестах.
+    У N=12 разности не дают 6, но все антиподы смежны после исправления.
+    """
+    m = n // 2
+    if n == 12:
+        sums = {0, 2, 4, 5}
+        repairs = [(0, 6), (1, 7), (2, 8)]
+        order = [0, 2, 3, 1, 4, 8, 9, 7, 10, 6, 11, 5]
+    elif n in (16, 18):
+        sums = {0, 4, 5, 7, 13} if n == 16 else {0, 1, 3, 4, 9, 11}
+        repairs = [(0, 2), (m, m + 2)]
+        first = 5 if n == 16 else 1
+    else:
+        sums = {2, m, m + 2, *range(m + 3, n - 3, 2), n - 1}
+        first = m if m % 2 else m + 3
+        partner = (m + 3) // 2
+        repairs = [(1, partner), (m + 1, m + partner)]
+        if m % 2:
+            repairs.extend((x, m + x) for x in range(partner + 1, m - 1))
+        else:
+            repairs.append((m // 2, m + m // 2))
+    if n != 12:
+        order = [x for i in range(0, n, 2) for x in (i, (first - i) % n)]
+    blocked = {(a + b) % n for a, b in repairs}
+    for x in range(1, n, 2):
+        if len(sums) == k:
+            break
+        if x not in blocked:
+            sums.add(x)
+    return sums, repairs, order
+
+
+def candidate(n, k, l):
+    """Возвращает конструкцию сдвигами или отражениями при L≥2.
+
+    Для отражений x→−x−j при j=0,1 достаточно X∪(−X)=Z_N,
+    X=B∪(B+1). Действительно, разность меток x−y в разных слоях
+    принимает значения ±(b+j) при одном переходе и одном внутреннем
+    шаге с суммой b. Если потребовалась петля, хватит прямого перехода.
+    Добавочные j=2,...,L−1 дают непересекающиеся паросочетания.
+
+    В рамках двух условий B−B=Z_N и X∪(−X)=Z_N результат при L=2
+    точен для N≥13, N≡5 (mod 8), а также при чётном N≥16. В самом
+    деле, 1∈B−B даёт |X|≤2K−1, а X и −X содержат 0 и при чётном N
+    ещё N/2. Поэтому N≤4K−3 при нечётном N и N≤4K−4 при чётном.
+
+    Для N=4K−3, K чётного, это также минимальная степень среди всех
+    оснований при L=2. Следующая меньшая допустимая степень K−2
+    позволила бы достичь лишь 2(2(K−2)+1)<N целей в другом слое.
+    Для чётных N≥12 разрыв с необходимым K≥⌈N/4⌉ при диаметре
+    основания два не больше единицы (правило overlap).
+    """
+    if _width(n, k, l) is not None:
+        return even(n, k, l)
+    if not _reflects(n, k, l):
+        return None
+    sums, repairs, order = _odd_reflection(n) if n % 2 else _even_reflection(n, k)
+    return build(n, sums, repairs, order, range(l), reflected=True)

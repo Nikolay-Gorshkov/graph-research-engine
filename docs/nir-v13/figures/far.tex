@@ -1,0 +1,37 @@
+\begin{tikzpicture}[x=1mm,y=1mm,line cap=round,line join=round,
+  tc/.style={draw=navy!58!white,line width=.9pt},
+  th/.style={draw=orangegraph!67!white,line width=.98pt},
+  te/.style={draw=greengraph!65!white,line width=1.08pt,
+    preaction={draw=white,line width=2.68pt}},
+  tp/.style={draw=#1,line width=2.5pt,preaction={draw=white,line width=4.15pt}},
+  tv/.style={circle,draw=navy,fill=white,text=navy,line width=.85pt,
+    minimum size=6.85mm,inner sep=0pt,font=\sffamily\fontsize{10}{11}\selectfont},
+  tend/.style={tv,draw=greengraph,fill=greengraph,text=white,line width=1.45pt},
+  tmid/.style={tv,draw=orangegraph,fill=orangegraph!13!white,line width=1.45pt},
+  tlabel/.style={font=\small\sffamily\bfseries,text=navy}]
+\foreach \layer/\cy in {i/31,k/0,j/-31}{
+    \foreach \r in {0,1,2,3}{
+      \coordinate (\layer\r) at ({24*cos(16+90*\r)},{\cy+11*sin(16+90*\r)});
+    }
+    \draw[tc] (\layer0)--(\layer1)--(\layer2)--(\layer3)--cycle;
+    \draw[th] (\layer0)--(\layer2) (\layer1)--(\layer3);
+  }
+
+\draw[te] (i2) .. controls (-31,15) and (-31,-20) .. (j2);
+\draw[te] (j0) .. controls (31,-15) and (31,20) .. (i0);
+\draw[te] (i1) .. controls (11.8,28) and (23,17) .. (k0);
+\draw[te] (j3) .. controls (-11.8,-28) and (-23,-17) .. (k2);
+\draw[tp=greengraph] (i3)--(k3);
+\draw[tp=orangegraph] (k3)--(k1);
+\draw[tp=greengraph] (k1)--(j1);
+\foreach \id in {i0,i1,i2,k0,k2,j0,j2,j3}{
+ \node[tv] at (\id) {};
+}
+\node[tend] at (i3) {$x$};
+\node[tend] at (j1) {$x'$};
+\node[tmid] at (k3) {$z$};
+\node[tmid] at (k1) {$z'$};
+\foreach \layer/\cy in {i/31,k/0,j/-31}{
+ \node[anchor=east,text=navy] at (-30,\cy) {$X_{\layer}$};
+}
+\end{tikzpicture}%

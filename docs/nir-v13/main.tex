@@ -1,0 +1,59 @@
+% !TeX program = pdflatex
+\documentclass[12pt,a4paper]{article}
+\input{style}
+\begin{document}
+\pdfbookmark[1]{Содержание}{contents}
+\begin{center}
+{\Large\bfseries Минимальный диаметр спицевого колеса,\\[3pt]
+цилиндра и блока цилиндров\par}
+\vspace{7pt}
+{\sffamily Научно-исследовательская работа\qquad Редакция 13\par}
+\end{center}
+\vspace{12pt}
+\tableofcontents
+\clearpage
+\input{chapter1}
+\clearpage
+\input{chapter2}
+\input{gap}
+\clearpage
+\input{chapter3}
+\clearpage
+\input{chapter4}
+\input{twocolor}
+\subsection{Разреженные связи между цилиндрами}
+\label{sec:contacts}
+\input{contacts}
+\input{experiments}
+\clearpage
+\input{conclusion}
+\clearpage
+\input{references}
+\clearpage
+\newcommand{\newapp}[1]{%
+\stepcounter{section}\renewcommand{\thesection}{#1}\setcounter{theorem}{0}\setcounter{equation}{0}}
+\newapp{А}
+\linespread{1.02}\fontsize{11.15pt}{13.3pt}\selectfont
+\setlength{\abovedisplayskip}{7pt plus 1.5pt minus 1.5pt}
+\setlength{\belowdisplayskip}{7pt plus 1.5pt minus 1.5pt}
+\setlength{\abovedisplayshortskip}{1pt}
+\setlength{\belowdisplayshortskip}{4pt}
+\setlength{\parskip}{1pt}
+\unnumbered{Приложение А. Заданный разрыв диаметров}\label{ap:gap}
+\noindent\textbf{Доказательство теоремы~\ref{th:gap}.}
+Представим сдвиги графа как шаги на плоскости. Сначала выразим через периоды условие на диаметр. Затем выберем число вершин так, чтобы для графов Хаара этот порог был достижим раньше, чем для стандартных колец.
+\input{gapbase}
+\input{gapend}
+\clearpage
+\newapp{Б}
+\unnumbered{Приложение Б. Предельный размер слоя}\label{ap:asymp}
+\input{upper}
+
+\input{lower}
+
+\input{growing}
+\clearpage
+\newapp{В}
+\unnumbered{Приложение В. Совместное достижение трёх минимумов}
+\input{joint}
+\end{document}

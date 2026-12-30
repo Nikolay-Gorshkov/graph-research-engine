@@ -1,0 +1,57 @@
+% В каждом колесе порядок обхода совпадает с примером из раздела о разрезах.
+\begin{tikzpicture}[x=1mm,y=1mm,line cap=round,line join=round,
+  swcycle/.style={draw=navy!86!white,line width=.9pt},
+  swchord/.style={draw=orangegraph!82!white,line width=.8pt},
+  swlink/.style={draw=greengraph!57!white,line width=.82pt},
+  swchange/.style={draw=greengraph,line width=1.95pt,
+                   preaction={draw=white,line width=3.45pt}},
+  swvertex/.style={circle,draw=navy,text=navy,fill=#1,
+                   minimum size=6.2mm,inner sep=0pt,line width=.8pt,
+                   font=\sffamily\fontsize{9.5}{10.5}\selectfont}]
+\foreach \panelid in {0,1}{
+  \begin{scope}[xshift=\panelid*80mm]
+    \foreach \wheel/\sgn in {u/1,v/-1}{
+      \foreach \id/\px/\py in {00/-14.8/33.9,10/-27.2/29.1,01/-34/16.3,11/-5/11.5,
+                                31/5/11.5,21/34/16.3,30/27.2/29.1,20/14.8/33.9}{
+        \coordinate (\wheel\id) at (\px,{\py*\sgn});
+      }
+      \draw[swcycle] (\wheel00)--(\wheel10)--(\wheel01)--(\wheel11)
+                  --(\wheel31)--(\wheel21)--(\wheel30)--(\wheel20)--cycle;
+      \foreach \a/\b in {00/01,00/11,10/31,10/30,11/30,01/21,21/20,31/20}{
+        \draw[swchord] (\wheel\a)--(\wheel\b);
+      }
+    }
+    % В каждой половине по 16 межколёсных рёбер, два из них заменяются.
+    \foreach \part in {{00,10,01,11},{31,21,30,20}}{
+      \foreach \a in \part{
+        \foreach \b in \part{
+          \pgfmathtruncatemacro{\change}{(\a==10 && \b==11) ||
+            (\a==11 && \b==10) || (\a==30 && \b==31) || (\a==31 && \b==30)}
+          \ifnum\change=0 \draw[swlink] (u\a)--(v\b);\fi
+        }
+      }
+    }
+    \ifnum\panelid=0
+      \foreach \a/\b in {10/11,11/10,30/31,31/30}{
+        \draw[swchange] (u\a)--(v\b);
+      }
+      \node[font=\sffamily\small\bfseries] at (0,-41)
+        {а) До переключений, $e_{G_0}(S)=12$};
+    \else
+      \foreach \a/\b in {10/31,11/30,30/11,31/10}{
+        \draw[swchange] (u\a)--(v\b);
+      }
+      \node[font=\sffamily\small\bfseries] at (0,-41)
+        {б) После двух переключений, $e_G(S)=16$};
+    \fi
+    \foreach \wheel in {u,v}{
+      \foreach \id in {00,10,01,11}{
+        \node[swvertex=apricot] at (\wheel\id) {\id};
+      }
+      \foreach \id in {31,21,30,20}{
+        \node[swvertex=white] at (\wheel\id) {\id};
+      }
+    }
+  \end{scope}
+}
+\end{tikzpicture}%

@@ -1,0 +1,107 @@
+% Параметры вёрстки и обозначения
+\usepackage{cmap}
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,main=russian]{babel}
+\usepackage[left=27mm,right=20mm,top=22mm,bottom=24mm,footskip=11.5mm]{geometry}
+\usepackage{mathtools,amsthm,amssymb}
+\usepackage{PTSerif,PTSans}
+\usepackage{microtype,indentfirst,anyfontsize}
+\usepackage[table]{xcolor}
+\usepackage{graphicx,tikz,array,tabularx,booktabs}
+
+\usetikzlibrary{arrows.meta,calc,positioning}
+\usepackage{enumitem,needspace,caption}
+\usepackage{titlesec,tocloft}
+\usepackage[hidelinks,unicode,bookmarksnumbered]{hyperref}
+\usepackage{bookmark}
+\hypersetup{pdftitle={Минимальный диаметр спицевого колеса, цилиндра и блока цилиндров},
+pdfsubject={Теория графов. Диаметр и выбор основания. НИР, редакция 13},
+pdfkeywords={диаметр графа, регулярный граф, хордальная кольцевая сеть, обобщённая призма},pdflang=ru-RU}
+\pdfinfoomitdate=1
+\pdftrailerid{}
+\pdfsuppressptexinfo=-1
+\addto\captionsrussian{%
+  \renewcommand{\contentsname}{Содержание}%
+  \renewcommand{\figurename}{Рисунок}%
+  \renewcommand{\tablename}{Таблица}%
+  \renewcommand{\refname}{Список литературы}}
+\definecolor{navy}{HTML}{30332E}
+\definecolor{bluegraph}{HTML}{345640}
+\definecolor{orangegraph}{HTML}{A55321}
+\definecolor{greengraph}{HTML}{235E42}
+\definecolor{thinrule}{HTML}{C6C2B7}
+\definecolor{pale}{HTML}{F5F3ED}
+\titleformat{\section}{\Large\bfseries\raggedright}{\thesection}{.64em}{}
+\titleformat{\subsection}{\large\bfseries\raggedright}{\thesubsection}{.72em}{}
+\titlespacing*{\section}{0pt}{0pt}{13pt}
+\titlespacing*{\subsection}{0pt}{9pt}{8pt}
+\setcounter{tocdepth}{2}
+\renewcommand\thesection{\arabic{section}}
+\renewcommand{\cfttoctitlefont}{\Large\bfseries}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{13pt}
+\setlength{\cftbeforesecskip}{6.2pt}
+\setlength{\cftbeforesubsecskip}{1.95pt}
+\setlength{\cftsubsecindent}{1.45em}
+\setlength{\cftsubsecnumwidth}{2.55em}
+\renewcommand{\cftdotsep}{3}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\setlength{\parindent}{1.20cm}
+\setlength{\parskip}{1.3pt}
+\setlength{\emergencystretch}{1.4em}
+\definecolor{wine}{HTML}{823B4C}\definecolor{apricot}{HTML}{F8E0C7}\linespread{1.045}
+\clubpenalty=10000
+\widowpenalty=10000
+\brokenpenalty=9000
+\raggedbottom
+\setlist{nosep,topsep=5pt,itemsep=3pt,leftmargin=1.9em}
+\numberwithin{equation}{section}
+\DeclareCaptionLabelSeparator{emd}{~---~}
+\captionsetup{format=plain,labelsep=emd,labelfont=bf,font=small,justification=centering,skip=6pt,hypcap=false}
+
+\newcommand{\unnumbered}[1]{\phantomsection\section*{#1}\addcontentsline{toc}{section}{#1}}
+\newcommand{\lead}[1]{\par\Needspace{3\baselineskip}\addvspace{7pt}\noindent\textbf{#1}\enspace\ignorespaces}
+\newcommand{\HH}{\mathcal H^\star}
+\newcommand{\GG}{\mathcal G^\star}
+\newcommand{\PP}{H_{\mathrm P}}
+\newcommand{\QQ}{H_{\mathrm Q}}
+\newcommand{\DOne}{D_1^\star}
+\newcommand{\DTwo}{D_2^\star}
+\newcommand{\DThree}{D_3^\star}
+\newcommand{\ZZ}{\mathbb Z}
+\newcommand{\can}{\operatorname{can}}
+\newcommand{\ceil}[1]{\left\lceil #1\right\rceil}
+\newcommand{\floor}[1]{\left\lfloor #1\right\rfloor}
+\newcommand{\graphpic}[2]{\resizebox{#1}{!}{\input{figures/#2.tex}\unskip}}
+\newcommand{\im}[2]{\raisebox{-.5\height}{\resizebox{#1}{!}{\input{figures/#2.tex}\unskip}}}
+\newenvironment{plate}{\par\addvspace{8pt}\noindent\begin{minipage}{\linewidth}\centering}{\end{minipage}\par\addvspace{8pt}}
+\colorlet{keytext}{black}
+\colorlet{codebody}{black}
+\colorlet{codebg}{white}
+\colorlet{codeedge}{black}
+\colorlet{linenumber}{black}
+\newcommand{\tstyle}{\small\renewcommand{\arraystretch}{1.20}%
+  \setlength{\tabcolsep}{5.9pt}\setlength{\arrayrulewidth}{.44pt}\color{black}\arrayrulecolor{black}}
+\newcommand{\panel}[1]{{\small\sffamily\bfseries #1}}
+\newtheoremstyle{straight}{7pt}{4pt}{\normalfont}{0pt}{\bfseries}{.}{.6em}{}
+\theoremstyle{straight}
+\newtheorem{theorem}{Теорема}[section]
+\newtheorem{lemma}[theorem]{Лемма}
+\newtheorem{proposition}[theorem]{Утверждение}
+\newtheorem{corollary}[theorem]{Следствие}
+\newtheorem{hypothesis}{Гипотеза}
+\newcommand{\DOI}[1]{\href{https://doi.org/#1}{\mbox{DOI~#1}}}
+\newcommand{\online}[2]{\href{#1}{\textcolor{navy}{#2}}}
+
+\newcounter{procedure}
+\newenvironment{procedure}[1]{%
+  \par\Needspace{6\baselineskip}\addvspace{8pt}%
+  \setlength{\parindent}{0pt}%
+  \refstepcounter{procedure}%
+  \hrule height .55pt\nobreak\vspace{4pt}%
+  {\bfseries Алгоритм~\theprocedure. #1\par}\nobreak
+  \smallskip\nobreak\ignorespaces
+}{%
+  \par\nobreak\vspace{2pt}\hrule height .45pt%
+  \addvspace{6pt}\ignorespacesafterend}

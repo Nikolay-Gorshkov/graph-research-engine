@@ -1,0 +1,16 @@
+\begin{tikzpicture}[x=1mm,y=1mm,line cap=round,line join=round]
+\foreach \i in {0,...,21} {
+  \coordinate (v\i) at ({40*cos((\i+1)*360/22)},{18.4*sin((\i+1)*360/22)});
+}
+\draw[navy,line width=1.12pt] (v0) \foreach \i in {1,...,21} { -- (v\i)} -- cycle;
+\foreach \i/\j in {0/5,1/17,2/13,3/9,4/19,6/12,7/18,8/15,10/21,11/16,14/20} {
+  \draw[orangegraph,line width=1.12pt] (v\i) -- (v\j);
+}
+\foreach \i in {0,...,21} {
+  \def\fillnode{white}
+  \ifnum\i=0 \def\fillnode{bluegraph!22}\fi
+  \ifnum\i=8 \def\fillnode{apricot}\fi
+  \ifnum\i=15 \def\fillnode{apricot}\fi
+  \node[circle,draw=navy,fill=\fillnode,text=navy,line width=.82pt,inner sep=0pt,minimum size=4.64mm,font=\sffamily\fontsize{8.5}{9.5}\selectfont] at (v\i) {\i};
+}
+\end{tikzpicture}%

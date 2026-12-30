@@ -1,0 +1,1017 @@
+{
+  "seed": 20261230,
+  "seconds": 1.0,
+  "checked": 72,
+  "proved": 72,
+  "certified": 72,
+  "rows": [
+    {
+      "params": [
+        301,
+        130,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        300,
+        87,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        302,
+        237,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        292,
+        102,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        292,
+        237,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        278,
+        223,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        298,
+        149,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        299,
+        242,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        304,
+        222,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        279,
+        186,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        270,
+        16,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 3,
+      "ub": 3,
+      "diameter": 3,
+      "independent_lb": 3
+    },
+    {
+      "params": [
+        276,
+        200,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        263,
+        186,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        295,
+        44,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        291,
+        108,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        260,
+        38,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        271,
+        228,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        270,
+        244,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        289,
+        132,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        272,
+        203,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        294,
+        92,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        298,
+        224,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        285,
+        70,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        303,
+        98,
+        1,
+        0,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        42,
+        22,
+        4,
+        53,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        30,
+        18,
+        4,
+        25,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        50,
+        18,
+        3,
+        92,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        55,
+        8,
+        2,
+        6,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        30,
+        9,
+        4,
+        14,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        43,
+        28,
+        4,
+        25,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        39,
+        24,
+        4,
+        49,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        40,
+        21,
+        3,
+        20,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        32,
+        16,
+        5,
+        65,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        43,
+        40,
+        4,
+        109,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        42,
+        7,
+        3,
+        52,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        24,
+        7,
+        5,
+        10,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        20,
+        19,
+        6,
+        61,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        48,
+        31,
+        4,
+        75,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        46,
+        40,
+        4,
+        104,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        52,
+        31,
+        4,
+        134,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        46,
+        9,
+        4,
+        59,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        52,
+        28,
+        3,
+        41,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        33,
+        28,
+        4,
+        98,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        36,
+        21,
+        5,
+        49,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        34,
+        8,
+        6,
+        40,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        42,
+        6,
+        3,
+        22,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        38,
+        19,
+        4,
+        103,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        26,
+        24,
+        5,
+        89,
+        1,
+        0
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        16,
+        3,
+        3,
+        20,
+        3,
+        46
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        7,
+        4,
+        5,
+        14,
+        2,
+        18
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        14,
+        13,
+        2,
+        1,
+        3,
+        25
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        14,
+        7,
+        2,
+        12,
+        4,
+        79
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        20,
+        18,
+        2,
+        5,
+        2,
+        29
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        19,
+        10,
+        2,
+        5,
+        3,
+        71
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        10,
+        9,
+        2,
+        6,
+        4,
+        58
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        16,
+        4,
+        3,
+        32,
+        2,
+        12
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        11,
+        4,
+        2,
+        4,
+        3,
+        36
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        22,
+        12,
+        3,
+        9,
+        2,
+        44
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        8,
+        3,
+        4,
+        24,
+        4,
+        86
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        20,
+        5,
+        4,
+        52,
+        2,
+        75
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        21,
+        6,
+        2,
+        14,
+        4,
+        82
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        17,
+        8,
+        2,
+        16,
+        2,
+        19
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        9,
+        8,
+        5,
+        36,
+        3,
+        40
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        24,
+        10,
+        3,
+        18,
+        2,
+        27
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        19,
+        10,
+        2,
+        19,
+        3,
+        76
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        9,
+        4,
+        4,
+        9,
+        3,
+        64
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        12,
+        5,
+        2,
+        3,
+        3,
+        7
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        9,
+        6,
+        5,
+        20,
+        4,
+        2
+      ],
+      "lb": 3,
+      "ub": 3,
+      "diameter": 3,
+      "independent_lb": 3
+    },
+    {
+      "params": [
+        18,
+        7,
+        3,
+        1,
+        2,
+        15
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        15,
+        8,
+        4,
+        6,
+        2,
+        5
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        18,
+        15,
+        2,
+        10,
+        3,
+        37
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    },
+    {
+      "params": [
+        10,
+        3,
+        5,
+        7,
+        2,
+        15
+      ],
+      "lb": 2,
+      "ub": 2,
+      "diameter": 2,
+      "independent_lb": 2
+    }
+  ]
+}

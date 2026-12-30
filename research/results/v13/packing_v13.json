@@ -1,0 +1,46 @@
+[
+  {
+    "n": 160,
+    "k": 159,
+    "w": 27,
+    "l": 25,
+    "deficit": 1,
+    "vertices": 4320,
+    "edges": 397440,
+    "via_third": 43200,
+    "diameter": 2
+  },
+  {
+    "n": 84,
+    "k": 83,
+    "w": 42,
+    "l": 39,
+    "deficit": 2,
+    "vertices": 3528,
+    "edges": 215208,
+    "via_third": 98784,
+    "diameter": 2
+  },
+  {
+    "n": 260,
+    "k": 259,
+    "w": 63,
+    "l": 59,
+    "deficit": 3,
+    "vertices": 16380,
+    "edges": 2604420,
+    "via_third": 1597050,
+    "diameter": 2
+  },
+  {
+    "n": 570,
+    "k": 569,
+    "w": 90,
+    "l": 85,
+    "deficit": 4,
+    "vertices": 51300,
+    "edges": 16775100,
+    "via_third": 11696400,
+    "diameter": 2
+  }
+]

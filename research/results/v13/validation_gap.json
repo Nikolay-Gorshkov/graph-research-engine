@@ -1,0 +1,9 @@
+{
+  "max_p": 18,
+  "max_m": 270,
+  "bases": 14428,
+  "thresholds": 101744,
+  "thresholds_in_sufficiency_domain": 61025,
+  "thresholds_reached": 314,
+  "discrepancies": 0
+}

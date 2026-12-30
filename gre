@@ -3,6 +3,6 @@ set -eu
 project="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 cd "$project"
 if [ ! -x .venv/bin/python ] || ! ls engine/_native*.so >/dev/null 2>&1; then
-  ./setup.sh
+  ./setup.sh >&2
 fi
 exec .venv/bin/python -m engine "$@"

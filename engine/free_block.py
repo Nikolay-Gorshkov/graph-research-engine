@@ -17,11 +17,11 @@ from .free_witness import direct_diameter
 def _near_threshold(n: int, q: int) -> bool:
     """§4.3, теорема 4.7. Потеря покрытия при смешении частей.
 
-    Здесь n=N. Условие 3δ≤⌊q/2⌋ при δ>0 само влечёт (q−1)²<N≤q².
+    Здесь n=N. Условие 2δ≤⌊q/2⌋ при δ>0 само влечёт (q−1)²<N≤q².
     """
     a = q // 2
     delta = 2 * a * (q - a) - n // 2
-    return 0 < 3 * delta <= a
+    return a >= 3 and 0 < 2 * delta <= a
 
 
 def _three_full(n: int, m: int) -> Bound:

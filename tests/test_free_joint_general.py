@@ -61,7 +61,7 @@ def test_three_layers_loss_of_coverage(q):
     from engine.free_three import three_edges
 
     peak = q * q - q % 2
-    for delta in range(1, q // 6 + 1):
+    for delta in range(1, q // 4 + 1):
         n = peak - 2 * delta
         for m in (q, q + 1):
             p = Spec(n, n - 1, 3, 1, 2, m)
@@ -71,7 +71,7 @@ def test_three_layers_loss_of_coverage(q):
             assert check_graph(p, three_edges(p)) == diameter
         # Если уже для полных слоёв двух шагов мало, удаление рёбер не поможет.
         assert any(b.lo == 3 for b in block_bounds(Spec(n, n - 2, 3, 1, 2, q)))
-    n = peak - 2 * (q // 6 + 1)
+    n = peak - 2 * (q // 4 + 1)
     assert not any("4.7" in b.reason for b in block_bounds(Spec(n, n - 1, 3, 1, 2, q)))
 
 

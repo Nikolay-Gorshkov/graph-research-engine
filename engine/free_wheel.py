@@ -11,8 +11,8 @@ from .free_clusters import cluster_chords, cluster_plan
 from .free_model import Bound, Spec
 
 
-def binary_chords(n: int) -> list[tuple[int, int]]:
-    """Паросочетание из НИР v12, теорема 2.1, формула (2.1)."""
+def _binary_matching(n):
+    """Паросочетание из теоремы 2.1, формула (2.1)."""
     if n < 6 or n % 2:
         raise ValueError("Для двоичного колеса нужно чётное N ≥ 6")
     m = n // 2
@@ -29,17 +29,62 @@ def binary_chords(n: int) -> list[tuple[int, int]]:
     return chords
 
 
-def _binary(n):
-    """Двоичная оценка с достройкой из утверждения 2.2 НИР v12.
+def binary_chords(n: int, k: int = 3, *, opposite: bool = False) -> list[tuple[int, int]]:
+    """Явная достройка двоичного колеса за O(NK), НИР v13, § 2.5.
 
-    На 2m вершинах дополнение кубического колеса в K_{m,m} регулярно.
-    Оно распадается на паросочетания по теореме Холла, поэтому допустима
-    любая степень до m. Для нечётного N вставим вершину в ребро цикла.
-    Через неё же пропустим K/2−1 рёбер одного добавленного паросочетания
-    без концов этого ребра. Из m рёбер доступны хотя бы m−2 ≥ K/2−1.
-    Новая вершина имеет степень K. Любой путь исходного кубического колеса
-    удлинился не более чем на один шаг, до новой вершины ещё один.
+    Флаг opposite задаёт дополнительное ограничение только для сравнений.
+    Без него получаем свидетельство оценки _binary для всех 3 ≤ K ≤ N//2.
     """
+    m = n // 2
+    if not 3 <= k <= m or n * k % 2:
+        raise ValueError("Для двоичной достройки нужны 3 ≤ K ≤ ⌊N/2⌋ и чётное NK")
+    if opposite and (k < 5 or not k % 2):
+        raise ValueError("Достройка с антиподами требует нечётного K ≥ 5")
+    chords = _binary_matching(2 * m)
+    if k == 3:
+        return chords
+    first = 1
+    if opposite:
+        # При нечётном m уже есть антипод E_{(m-1)/2} O_{m-1}.
+        chords.extend((x, x + m) for x in range(m) if not m % 2 or x != m - 1)
+        if m % 2:
+            for side, root in enumerate(((m - 1) // 2, m - 1)):
+                v = [2 * ((root + i) % m) + side for i in range(m)]
+                chords.extend((min(x, y), max(x, y)) for x, y in ((v[0], v[1]), (v[0], v[-1])))
+                chords.extend((min(x, y), max(x, y)) for x, y in zip(v[2:-1:2], v[3:-1:2]))
+        else:
+            chords.extend((x, x + 2) for x in range(2 * m) if x % 4 < 2)
+        first = 2
+    elif k % 2 == 0:
+        # Полное паросочетание вне кубического графа.
+        if m % 2:
+            matching = [(3, 2 * m - 2)]  # O_1 и E_{m-1}
+            for side, root in enumerate((m - 1, 1)):
+                v = [2 * ((root + i) % m) + side for i in range(1, m)]
+                matching.extend((min(x, y), max(x, y)) for x, y in zip(v[::2], v[1::2]))
+            first = 2
+        else:
+            matching = [(x, x + m) for x in range(m)]
+        if n % 2:
+            # Ребро 0–(2m−1) уже заменено двумя рёбрами нового цикла.
+            left = k // 2 - 1
+            for x, y in matching:
+                if left and x != 0 and y != 2 * m - 1:
+                    chords.extend(((x, 2 * m), (y, 2 * m)))
+                    left -= 1
+                else:
+                    chords.append((x, y))
+        else:
+            chords.extend(matching)
+    for step in range(first, first + (k - (5 if opposite else 3)) // 2):
+        for x in range(2 * m):
+            y = (x + 2 * step) % (2 * m)
+            chords.append((min(x, y), max(x, y)))
+    return chords
+
+
+def _binary(n):
+    """Оценка из § 2.5 НИР v13, без выделения памяти под рёбра."""
     m = n // 2
     t = m if m % 2 else m - 1
     return 2 * (t - 1).bit_length() + 2 + 2 * (n % 2)
@@ -213,8 +258,9 @@ def _marked_chords(n, marks, *, modular=False):
     return chords
 
 
-def _radix_chords(n, k):
-    d = _radix(n, k)
+def _radix_chords(n, k, d=None):
+    if d is None:
+        d = _radix(n, k)
     s, opposite = divmod(k, 2)
     q, u = divmod(s, d) if d <= s else divmod(d - opposite, s)
     weight = 1
@@ -526,7 +572,10 @@ def wheel_chords(n: int, k: int) -> list[tuple[int, int]]:
         return _clique_chords(n, k, h)
     if cluster_plan(n, k):
         return cluster_chords(n, k)
-    return _radix_chords(n, k)
+    d = _radix(n, k)
+    if k <= n // 2 and _binary(n) < d:
+        return binary_chords(n, k)
+    return _radix_chords(n, k, d)
 
 
 def _cubic(n):
@@ -637,8 +686,16 @@ def wheel_bounds(p: Spec) -> list[Bound]:
         bounds.append(Bound(2, 2, "Конечный разностный базис, engine/free_wheel.py, _BASES"))
     if bounds and bounds[-1].lo == bounds[-1].hi:
         return bounds
+    if 4 <= k <= 10 and n > k * k + 1:
+        from . import free_wheel_rows
+
+        if cert := free_wheel_rows.certificate(n, k):
+            d, r, _ = cert
+            reason = f"Граница Мура и циклические сдвиги по рядам (r={r}), НИР v13 §2.5"
+            bounds.append(Bound(d, d, reason, free_wheel_rows.edges))
+            return bounds
     if k <= n // 2:
-        bounds.append(Bound(None, _binary(n), "Двоичное колесо и достройка, НИР v12 §§2.2–2.3"))
+        bounds.append(Bound(None, _binary(n), "Двоичное колесо и достройка, НИР v13 §§2.2, 2.5"))
     if k > 3:
         if _clique_count(n, k):
             bounds.append(Bound(None, 3, "Почти равные клики и по одному ребру между каждыми двумя"))

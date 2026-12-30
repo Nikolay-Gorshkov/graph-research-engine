@@ -1,4 +1,4 @@
-"""Simultaneous diameter witnesses from NIR v12, Appendix В (two groups)."""
+"""Явные рёбра совместных минимумов по § 4.6 и приложению В для любого g."""
 
 from itertools import combinations
 
@@ -12,93 +12,120 @@ def _pi(x: int, s: int) -> int:
     return m if x == m else (x + s - 1) % m
 
 
-def _wheel(s: int, k: int) -> tuple[list[Edge], list[int]]:
+def _wheel(s: int, k: int, groups: int) -> tuple[list[Edge], list[int]]:
     d = 2 * s
     m = d - 1
-    edges = [(x, d + _pi(x, s)) for x in range(d)]
-    # Retain J_(s-1), ..., J_(2s-2) and add whole factors for extra chords.
-    for offset in (0, d):
-        for i in range(d - k, m):
+    edges = []
+    # При g>=2 из g-1 < 2gs/(2K+1) следует K < 2s. Поэтому
+    # степень K-g+1 внутри группы набирается целыми факторами J_i.
+    for offset in range(0, groups * d, d):
+        for i in range(d - 2 - k + groups, m):
             edges.append((offset + m, offset + i))
             edges.extend((offset + (i - j) % m, offset + (i + j) % m) for j in range(1, s))
+    for i, j in combinations(range(groups), 2):
+        if groups >= 3 and i == 0 and j == groups - 1:
+            i, j = j, i  # сдвиги соседних групп направлены по кругу
+        edges.extend((i * d + x, j * d + _pi(x, s)) for x in range(d))
 
     def cycle(i: int) -> list[int]:
         return [m, i] + [(i + j) % m for x in range(1, s) for j in (2 * x, -2 * x)]
 
-    # Splice the two cycles at infinity and s-1 (respectively its image).
-    left = cycle(s - 1)
-    right = cycle(m - 2)
-    order = left[1:] + left[:1] + [d + x for x in right]
-    pos = [0] * (2 * d)
+    path = cycle(s - 1)
+    if groups == 1:
+        order = path
+    elif groups == 2:
+        # Разомкнуть первый цикл в ребре (∞,s−1), второй в его образе.
+        order = path[1:] + path[:1] + [d + x for x in cycle(m - 2)]
+    else:
+        # Путь от π(x) до x, где 2x=s−1 по модулю m.
+        x = (s - 1) * s % m
+        start = path.index(_pi(x, s))
+        step = 1 if path[start - 1] == x else -1
+        order = [i * d + path[(start + step * j) % d] for i in range(groups) for j in range(d)]
+    pos = [0] * (groups * d)
     for i, x in enumerate(order):
         pos[x] = i
     return edges, pos
 
 
+def _disjoint(mate: dict[int, int], left: int, right: int, size: int):
+    """Между двумя отрезками избежать рёбер первого паросочетания.
+
+    Дополним запрещённые пары до биекции и сдвинем её аргумент на один.
+    В обоих вызовах размер отрезка не меньше двух.
+    """
+    banned = [mate[left + i] for i in range(size)]
+    taken = set(banned)
+    unused = (x for x in range(right, right + size) if x not in taken)
+    perm = [x if right <= x < right + size else next(unused) for x in banned]
+    return ((left + i, perm[(i + 1) % size]) for i in range(size))
+
+
 def _join(edges: list[Edge], s: int, groups: int, parts: int, quota: int) -> list[Edge]:
-    """Copy the preceding graph, then complete quotas between distinct parts."""
+    """Повторить один граф, затем соединить разные части до заданной квоты."""
     d = 2 * s
     m = d - 1
     size = groups * d
     ext = groups * (parts - 1)
     total = parts * groups
     out = [(u + i * size, v + i * size) for i in range(parts) for u, v in edges]
-    dense = quota >= ext
-    mate = {}
+    circle = [i * groups + j for j in range(groups) for i in range(parts)]
+    if quota >= ext:
+        from .free_pairs import _connect
+
+        # Сдвиг аргумента на единицу оставляем для неполного раунда.
+        # Перестановка x→π(x+1 mod d) вставляет ∞ после m−1 в цикл
+        # x→x+s mod m. Так как gcd(s,m)=1, получаем один чётный цикл.
+        rounds = quota // ext
+        shifts = [0, *range(2, d), 1][:rounds]
+        rows = [[_pi((x + offset) % d, s) for offset in shifts] for x in range(d)]
+        spare = [_pi((x + 1) % d, s) for x in range(d)]
+        _connect(out, d, circle, parts, quota, rows, spare)
+        return out
 
     def port(i: int, j: int, z: int) -> int:
-        r = j if j < i else j - groups  # index after excluding i's part
+        r = j if j < i else j - groups  # номер внешней группы без своей части
         return i * d + (2 * (z * m // 6 - r)) % m
 
-    if not dense:
-        # Six distinct endpoints per external group give distance at most three.
-        for i, j in combinations(range(total), 2):
-            if i // groups != j // groups:
-                for z, image in enumerate((0, 2, 4, 1, 3, 5)):
-                    u, v = port(i, j, z), port(j, i, image)
-                    mate[u], mate[v] = v, u
-        free = [[x for x in range(i * size, (i + 1) * size) if x not in mate] for i in range(parts)]
-        half = len(free[0]) // 2
-        for i in range(parts):
-            for u, v in zip(free[i][:half], free[(i + 1) % parts][half:]):
-                mate[u], mate[v] = v, u
-        out.extend((u, v) for u, v in mate.items() if u < v)
-
-    # Interleave the parts. Each offset below total/2 not divisible by parts
-    # supplies degree two on groups. Offset one is an even cycle and splits
-    # into two perfect matchings, so any remainder below ext is attainable.
-    rounds, rem = divmod(quota - (ext if dense else 1), ext)
-    offsets = [i for i in range(1, total // 2) if i % parts]
-    doubled = set(offsets[-(rem // 2) :]) if rem >= 2 else set()
+    mate = {}
     for i, j in combinations(range(total), 2):
-        if i // groups == j // groups:
-            continue
-        a, b = sorted((x % groups * parts + x // groups for x in (i, j)))
-        delta = min(b - a, total - b + a)
-        extra = delta in doubled or (rem % 2 and b == a + 1 and a % 2 == 0)
-        count = rounds + int(extra) + int(dense)
-        if not count:
-            continue
-        if dense:
-            # The first matching uses pi. Nonzero shifts give disjoint copies.
-            perm = [_pi(x, s) for x in range(d)]
-        else:
-            # Extend the already forbidden partial matching between these groups.
-            banned = {x: mate[i * d + x] % d for x in range(d) if mate[i * d + x] // d == j}
-            unused = iter(sorted(set(range(d)) - set(banned.values())))
-            perm = [banned[x] if x in banned else next(unused) for x in range(d)]
-        for shift in range(int(not dense), int(not dense) + count):
-            out.extend((i * d + x, j * d + perm[(x + shift) % d]) for x in range(d))
+        if i // groups != j // groups:
+            for z, image in enumerate((0, 2, 4, 1, 3, 5)):
+                u, v = port(i, j, z), port(j, i, image)
+                mate[u], mate[v] = v, u
+    free = [[x for x in range(i * size, (i + 1) * size) if x not in mate] for i in range(parts)]
+    half = len(free[0]) // 2
+    for i in range(parts):
+        for u, v in zip(free[i][:half], free[(i + 1) % parts][half:]):
+            mate[u], mate[v] = v, u
+    out.extend((u, v) for u, v in mate.items() if u < v)
+
+    # После первого паросочетания осталось <ext−1 связей. При нечётном
+    # числе групп первую половину каждой соединяем со второй следующей.
+    rem = quota - 1
+    if rem % 2:
+        for i in range(0, total, 1 if total % 2 else 2):
+            left, right = d * circle[i], d * circle[(i + 1) % total]
+            if total % 2:
+                out.extend(_disjoint(mate, left, right + s, s))
+            else:
+                out.extend(_disjoint(mate, left, right, d))
+    offsets = [i for i in range(1 + rem % 2, (total + 1) // 2) if i % parts]
+    for offset in offsets[: rem // 2]:
+        for i, left in enumerate(circle):
+            right = circle[(i + offset) % total]
+            out.extend(_disjoint(mate, d * left, d * right, d))
     return out
 
 
 def joint_edges(p: Spec) -> list[Edge] | None:
-    """Return all edges, including each prescribed cycle, for the g=2 family."""
+    """Рёбра одного графа для всех пройденных этапов, включая циклы."""
     n, k, w, l, c, m = p.n, p.k, p.w, p.l, p.c, p.m
-    s, rest = divmod(n, 4)
-    if rest or s < 2 or not s + 1 <= k < 2 * s:
+    g = (n + 2 * k) // (2 * k + 1)
+    s, rest = divmod(n, 2 * g)
+    if rest or s < 2 or not s + g - 1 <= k <= n - 2:
         return None
-    a, b = 2 * (w - 1), 2 * w * (c - 1)
+    a, b = g * (w - 1), g * w * (c - 1)
     deficit = max(0, n * (w - 1) - l * (2 * k + l))
     if l < a and (s < 6 * a - 4 or not deficit):
         return None
@@ -108,10 +135,10 @@ def joint_edges(p: Spec) -> list[Edge] | None:
             return None
         if deficit + outside <= m * (m - 1) and not (c == 2 and outside):
             return None
-    edges, pos = _wheel(s, k)
+    edges, pos = _wheel(s, k, g)
     if w > 1:
-        edges = _join(edges, s, 2, w, l)
+        edges = _join(edges, s, g, w, l)
     if c > 1:
-        edges = _join(edges, s, 2 * w, c, m)
+        edges = _join(edges, s, g * w, c, m)
     labels = [i * n + x for i in range(w * c) for x in pos]
     return [(x, y) if x < y else (y, x) for u, v in edges for x, y in [(labels[u], labels[v])]]

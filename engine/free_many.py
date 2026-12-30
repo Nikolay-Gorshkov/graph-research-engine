@@ -6,10 +6,12 @@ x -> P(x). Для непокрытой напрямую пары (x, P(y)) ли�
 цилиндра, либо P(x)P(y) ребро цилиндра. Внутри цилиндра диаметр
 не больше двух, поскольку его степень не меньше половины порядка.
 
-Дополнительные рёбра меняют только внешнюю квоту. Перестановка P
-действует в каждом колесе одним сдвигом, ещё до перенумерации по циклу.
+Дополнительные рёбра меняют только внешнюю квоту. В первом построении в каждом колесе действует
+сдвиг. Во втором используем произвольную подходящую перестановку
+двух цилиндров из free_double, в том числе меняющую слои.
 """
 
+from . import free_double
 from .free_model import Spec
 
 
@@ -93,7 +95,7 @@ def _layout(p: Spec) -> tuple[bool, int] | None:
     # пропущенных соседей с каждой стороны даже для N=4q+2.
     split = w == 2 and n % 4 == 2 and 2 * p.k > n
     limit = n // 2 - (n % 4 == 2 and not split)
-    if c < 3 or p.m < c - 1 or 2 * p.k < n or hole > limit * (w - 1):
+    if c < 2 or p.m < c - 1 or 2 * p.k < n or hole > limit * (w - 1):
         return None
     return split, limit
 
@@ -189,4 +191,81 @@ def edges(p: Spec) -> list[tuple[int, int]] | None:
             if arc and (base if reserve == n else a) % 2 == 0:
                 y = (px + reserve) % size
                 result.append((source, j * size + y // n * n + label[y % n]))
+    return result
+
+
+def lift_possible(p: Spec) -> bool:
+    """Критерий для пары переносится на C копий при M≥C−1."""
+    return (
+        p.c > 2 and p.m >= p.c - 1 and (free_double._use_packing(p) or bool(free_double._quarter_width(p)))
+    )
+
+
+def _alternating_order(image: list[int]) -> list[int]:
+    """Цикл S всех вершин, при котором P∘S меняет местами равные половины.
+
+    Выберем A из половины вершин, включая 0 и P(0). Пусть B — прообраз
+    дополнения A. Тогда A и B равномощны, но не равны. Зададим S так,
+    чтобы S(A)=B. Для этого чередуем элементы A∖B и B∖A, после первого
+    из A∖B вставляем A∩B, а после первого из B∖A — дополнение A∪B.
+    """
+    half = len(image) // 2
+    a = set(range(half))
+    if image[0] not in a:
+        a.remove(half - 1)
+        a.add(image[0])
+    b = {i for i, y in enumerate(image) if y not in a}
+    left = [i for i in range(len(image)) if i in a and i not in b]
+    right = [i for i in range(len(image)) if i in b and i not in a]
+    order = [left[0], *(i for i in range(len(image)) if i in a and i in b)]
+    order.extend([right[0], *(i for i in range(len(image)) if i not in a and i not in b)])
+    for x, y in zip(left[1:], right[1:], strict=True):
+        order.extend((x, y))
+    return order
+
+
+def lift_edges(p: Spec) -> list[tuple[int, int]] | None:
+    """Паросочетание из двух конструкций free_double на каждой паре."""
+    if not lift_possible(p):
+        return None
+    pair = Spec(p.n, p.k, p.w, p.l, 2, 1)
+    if free_double._use_packing(pair):
+        graph = free_double._packing(pair)
+    else:
+        graph = free_double._quarter(pair, p.n // 2, free_double._quarter_width(pair))
+    return lift_matching(p, graph)
+
+
+def lift_matching(p: Spec, graph: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Размножить доказанную конструкцию диаметра 2 при (C,M)=(2,1).
+
+    Паросочетания P∘S^j не пересекаются по рёбрам, поскольку S — один
+    цикл длины NW. Сначала берём j=0 на каждой паре цилиндров, что
+    уже даёт диаметр два. Для нечётных C и M число NW чётно, и резерв
+    j=1 с чётными циклами позволяет добавить каждому по одной связи
+    на ориентированном круге цилиндров. Остаток заполняется целыми
+    паросочетаниями. Способ выбора пар индексов описан в _connect.
+    """
+    from .free_pairs import _connect
+
+    if p.c < 2 or p.m < p.c - 1:
+        raise ValueError("Для паросочетания на каждой паре нужны C≥2 и M≥C−1")
+    size = p.n * p.w
+    inside = [(u, v) for u, v in graph if max(u, v) < size]
+    image = [0] * size
+    for u, v in graph:
+        if u > v:
+            u, v = v, u
+        if u < size <= v:
+            image[u] = v - size
+    order = _alternating_order(image) if p.c * p.m % 2 else list(range(size))
+    rounds = p.m // (p.c - 1)
+    shifts = [0, *range(2, size), 1][:rounds]
+    rows = [[] for _ in order]
+    spare = [0] * size
+    for i, x in enumerate(order):
+        rows[x] = [image[order[(i + d) % size]] for d in shifts]
+        spare[x] = image[order[(i + 1) % size]]
+    result = [(i * size + u, i * size + v) for i in range(p.c) for u, v in inside]
+    _connect(result, size, range(p.c), p.c, p.m, rows, spare)
     return result

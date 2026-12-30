@@ -194,6 +194,21 @@ def segment_bound(n, k, w, l, cap, t):
     @param cap Верхнее ограничение на диаметр основания.
     @param t Проверяемая длина маршрута.
     """
+    if 1 <= t <= 3:
+        # Развёртка той же рекурсии по числу переходов. Для W=2
+        # два перехода возвращают в исходный слой. Из L направлений
+        # сразу после перехода допустимы только L−1.
+        if t == 1:
+            return l
+        a = min(n - 1, k) if cap >= 1 else 0
+        total = l + 2 * a * l + (l * (l - 1) if w > 2 else 0)
+        if t == 2:
+            return total
+        b = min(n - 1, k * (k - 1)) if cap >= 2 else 0
+        one = l * (2 * b + a * a)
+        two = a * l * (3 * l - 2) if w > 2 else 0
+        return total + one + two + l * (l - 1) ** 2
+
     # dp[длина,число переходов] после внешнего шага, ещё нет последней внутренней части
     sphere = [1] + [min(n - 1, k * (k - 1) ** (a - 1)) if a <= cap else 0 for a in range(1, t + 1)]
     dp = {(0, 0): 1}

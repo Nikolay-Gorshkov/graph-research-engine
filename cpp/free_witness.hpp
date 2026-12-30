@@ -100,6 +100,45 @@ struct Graph {
         }
     }
 
+    // Симметрия расстояния позволяет проверять только пары i < j.
+    // Уже посещённые вершины с меньшими номерами тоже служат посредниками.
+    // Для двух слов держим фронт и маску ещё не открытых вершин в регистрах.
+    int small_diameter() const {
+        const Word all = ~Word{0};
+        const Word tail = all >> (128 - order);
+        int result = 0;
+        for (int i = 0; i < order - 1; ++i) {
+            const Word targets_lo = i < 64 ? all << i : 0;
+            const Word targets_hi = i < 64 ? all : all << (i - 64);
+            Word front_lo = matrix[2 * i], front_hi = matrix[2 * i + 1];
+            Word missing_lo = ~(front_lo | (i < 64 ? Word{1} << i : 0));
+            Word missing_hi = tail & ~(front_hi | (i < 64 ? 0 : Word{1} << (i - 64)));
+            int radius = 1;
+            while ((missing_lo & targets_lo) || (missing_hi & targets_hi)) {
+                if (!(front_lo | front_hi))
+                    return 0;
+                Word next_lo = 0, next_hi = 0;
+                for (; front_lo; front_lo &= front_lo - 1) {
+                    const int j = 2 * std::countr_zero(front_lo);
+                    next_lo |= matrix[j];
+                    next_hi |= matrix[j + 1];
+                }
+                for (; front_hi; front_hi &= front_hi - 1) {
+                    const int j = 2 * (64 + std::countr_zero(front_hi));
+                    next_lo |= matrix[j];
+                    next_hi |= matrix[j + 1];
+                }
+                front_lo = missing_lo & next_lo;
+                front_hi = missing_hi & next_hi;
+                missing_lo ^= front_lo;
+                missing_hi ^= front_hi;
+                ++radius;
+            }
+            result = std::max(result, radius);
+        }
+        return result;
+    }
+
     // BFS в индуцированном графе на первых order вершинах. На каждом
     // шаге расширяем только текущую сферу и исключаем уже известные вершины.
     int eccentricity(int start, int order) {
@@ -182,6 +221,8 @@ inline int checked(Graph& g, int n, int k, int w, int l, int c, int m) {
         return 1;
     if (2 * degree > size - 2)
         return 2;
+    if (size > 64 && size <= 128)
+        return g.small_diameter();
     if (size > 64 && size <= 512 && degree <= 12)
         return g.balls();
     int result = 0;

@@ -1,12 +1,14 @@
-"""Конечные оценки D₂* по главе 3 НИР v12 при свободном выборе колеса.
+"""Конечные оценки D₂* по главе 3 НИР v13 при свободном выборе колеса.
 
 Все запреты действуют при любом H. Для верхней оценки достаточно одного
 колеса, в том числе когда минимум его собственного диаметра неизвестен.
 Работа с целыми числами не требует каталога колёс или построения графа.
 """
 
-from math import gcd, isqrt
+from math import isqrt
 
+from .cylinder_packing import packing_edges, packing_shape
+from .cylinder_twins import antipodal_edges, twin_edges
 from .free_model import Bound, Spec
 
 # По одному списку старших концов межслойных рёбер для вершин 0,...,23.
@@ -102,33 +104,7 @@ def _via_layers(n: int, k: int, w: int, l: int) -> int:
 
 
 def _cyclic_packing(n: int, w: int, d: int) -> bool:
-    """Конечная конструкция приложения Б, в том числе все строки таблицы §3.5.
-
-    Для t=2 берём все сдвиги пар с разностями 1,...,⌊(r−1)/2⌋.
-    Для t≥3 берём одну орбиту набора 0,1,3,...,2^(t−1)−1. Положительные
-    разности 2^i(2^j−1) различны, при r≥2^t−1 они не пересекаются
-    с отрицательными по модулю r и r+1. Для t=5 достаточно r≥25
-    по набору 0,1,3,7,12. Так получаем ровно rho блоков через слой.
-
-    Проверяем равенство N=rho·κ·g и все условия размещения центров,
-    включая вместимость самого большого класса. Никаких предположений
-    о достижимости всех меньших N или о величине O_d(L²) не делаем.
-    """
-    r, t = w // 3, d + 1
-    if r < 4 * t:
-        return False
-    if t == 2:
-        rho = 2 * ((r - 1) // 2)
-    else:
-        if not (t == 5 and r >= 25) and t >= (r + 1).bit_length():
-            return False
-        rho = t
-    g = r // t
-    kappa, rem = divmod(n, rho * g)
-    if rem or not 2 * t <= kappa <= r - 2 * t:
-        return False
-    largest = (w + 2) // 3
-    return largest * (kappa - t) <= kappa * g * t and all(gcd(i, kappa) == 1 for i in range(2, t + 1))
+    return packing_shape(n, w, d) is not None
 
 
 def _dense_matching(n: int, k: int, w: int, l: int) -> bool:
@@ -239,7 +215,12 @@ def cylinder_bounds(p: Spec) -> list[Bound]:
         return [Bound(2, 2, "Неполный цилиндр, 2(K+L)≥NW−1 гарантирует общего соседа")]
     if w == 3 and l == 2 and n == 2 * k + 2:
         value = 2 if k % 4 in (0, 3) else 3
-        return [Bound(value, value, f"НИР §3.3, N=2K+2, W=3, L=2, остаток K по модулю 4 равен {k % 4}")]
+        reason = f"НИР §3.3, N=2K+2, W=3, L=2, остаток K по модулю 4 равен {k % 4}"
+        return [Bound(value, value, reason, twin_edges)]
+    if n == 2 * k + 2 and k % 4 in (0, 3) and w >= 3 and l >= w - 1:
+        return [Bound(2, 2, "НИР §3.3, инволюция между слоями и заполнение квоты L≥W−1", twin_edges)]
+    if n == 2 * k + 2 and l >= 2 * (w - 1):
+        return [Bound(2, 2, "НИР §3.1, пары несмежных вершин на колесе диаметра три", antipodal_edges)]
     if (n, k, w, l) == (6, 3, 2, 1):
         return [Bound(2, 2, "НИР §3.1, две треугольные призмы с перестановкой партнёров")]
 
@@ -261,7 +242,8 @@ def cylinder_bounds(p: Spec) -> list[Bound]:
         # слоями из разных шестёрок — полное паросочетание.
         return [Bound(2, 2, "Шестёрки полных слоёв по четыре вершины, L=W−3")]
     if k == n - 1 and d > 0 and _cyclic_packing(n, w, d):
-        return [Bound(2, 2, "НИР §3.5 и приложение Б, циклическая упаковка и общие соседи")]
+        reason = "НИР §3.5 и приложение Б, циклическая упаковка и общие соседи"
+        return [Bound(2, 2, reason, packing_edges)]
 
     result = [Bound(2, None, "Цилиндр неполный")]
     # Для каждой вершины хотя бы far целей своего слоя требуют двух

@@ -18,6 +18,7 @@ def test_published_blocks(s, l, m, diameter):
     "p,diameter",
     [
         (Spec(8, 3), 2),
+        (Spec(16, 8), 2),
         (Spec(128, 33, 3, 1), 3),
         (Spec(128, 33, 3, 3), 3),
         (Spec(128, 33, 3, 4), 2),
@@ -39,7 +40,6 @@ def test_witness(p, diameter):
     [
         Spec(10, 3),
         Spec(16, 3),
-        Spec(16, 8),
         Spec(124, 32, 3, 4, 2, 5),
         Spec(128, 63, 3, 3),
         Spec(128, 33, 3, 3, 2, 8),

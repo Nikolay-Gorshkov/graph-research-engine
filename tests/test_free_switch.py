@@ -52,13 +52,26 @@ def test_switch_family_through_256_vertices():
         Spec(8, 4),
         Spec(8, 4, 2, 4),
         Spec(8, 4, 2, 4, 3, 1),
-        Spec(8, 4, 2, 4, 2, 2),
         Spec(8, 4, 2, 3, 2, 1),
         Spec(8, 4, 2, 5, 2, 1),
         Spec(12, 6, 6, 31, 2, 1),
         Spec(12, 7, 4, 18, 2, 1),
-        Spec(68, 34, 2, 34, 2, 1),
     ],
 )
 def test_switch_not_applicable(p):
     assert switch_edges(p) is None
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        Spec(68, 34, 2, 34, 2, 1),
+        Spec(32, 16, 6, 80, 2, 1),
+        Spec(8, 4, 2, 4, 2, 2),
+        Spec(8, 4, 2, 4, 3, 3),
+        Spec(8, 4, 2, 4, 5, 63),
+        Spec(16, 8, 6, 45, 3, 5),
+    ],
+)
+def test_switch_sizes_and_quota_remainders(p):
+    assert check_graph(p, switch_edges(p)) == 2

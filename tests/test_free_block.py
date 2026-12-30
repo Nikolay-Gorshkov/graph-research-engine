@@ -55,7 +55,8 @@ def test_partial_threshold_and_integer_rounding():
         assert interval(peak, peak - 1, 3, 1, 2, q) == (3, 3)
         n = peak - 2
         assert interval(n, n - 1, 3, 1, 2, q - 1) == (3, 3)
-        assert interval(n, n - 1, 3, 1, 2, q) == (2, 3)
+        # §4.3, теорема 4.7: при δ=1 и ⌊q/2⌋≥3 известна точная квота.
+        assert interval(n, n - 1, 3, 1, 2, q) == ((3, 3) if q >= 6 else (2, 3))
         assert interval(n, n - 1, 3, 1, 2, q + 1) == (2, 2)
 
 

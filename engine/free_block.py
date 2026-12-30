@@ -7,19 +7,33 @@
 from functools import lru_cache
 from math import gcd, isqrt
 
+from .cylinder_twins import twin_edges
 from .free_cylinder import _sum_pairs, _sum_three
 from .free_model import Bound, Spec
 from .free_six import excludes_two
 from .free_witness import direct_diameter
 
 
+def _near_threshold(n: int, q: int) -> bool:
+    """§4.3, теорема 4.7. Потеря покрытия при смешении частей.
+
+    Здесь n=N. Условие 3δ≤⌊q/2⌋ при δ>0 само влечёт (q−1)²<N≤q².
+    """
+    a = q // 2
+    delta = 2 * a * (q - a) - n // 2
+    return 0 < 3 * delta <= a
+
+
 def _three_full(n: int, m: int) -> Bound:
-    """НИР v12, §4.3. При W=3, L=1 допустимы только чётные N."""
+    """НИР v13, §4.3. При W=3, L=1 допустимы только чётные N."""
     q = isqrt(n - 1) + 1
     if n <= 12:
         critical = q
     elif n == 4 * (q // 2) * ((q + 1) // 2):
         critical = q + 1
+    elif _near_threshold(n, q):
+        d = 3 if m <= q else 2
+        return Bound(d, d, "§4.3. Теорема 4.7 о потерях покрытия, Mкр=⌈√N⌉+1")
     elif m == q:
         # Из q ≤ Mкр ≤ q+1 нельзя выбрать один из двух диаметров.
         return Bound(2, 3, "§4.3. При M=⌈√N⌉ критическая квота может быть M или M+1")
@@ -64,7 +78,9 @@ def _partners(p: Spec) -> Bound | None:
     if _switch(p):
         # Для свободного выбора годится конечный G независимо от того,
         # сколько переключений требуется в конкретном начальном G₀.
-        return Bound(2, 2, "§4.5 и прил. В. Конечный цилиндр после переключений, M≥C−1")
+        from .free_switch import switch_edges
+
+        return Bound(2, 2, "§4.5 и прил. В. Конечный цилиндр после переключений, M≥C−1", switch_edges)
     if p.w == 2 and p.l == p.n and p.n % 2 == 0 and 2 * p.k >= p.n:
         # Обобщение последнего примера §4.6. Две клики размера N/2
         # соединяем K−N/2+1 разными циклическими паросочетаниями.
@@ -413,7 +429,7 @@ def two_full_bound(p: Spec) -> Bound:
 
 
 def block_bounds(p: Spec) -> list[Bound]:
-    """Быстрые оценки главы 4 НИР v12 для допустимого блока (этап 3)."""
+    """Быстрые оценки главы 4 НИР v13 для допустимого блока (этап 3)."""
     if p.degree == p.size - 1:
         return [Bound(1, 1, "Полный блок")]
     if p.w == p.c == 2 and p.k == p.n - 1:
@@ -425,6 +441,10 @@ def block_bounds(p: Spec) -> list[Bound]:
         # применим Холл, при C≥3 и чётном NWC — прил. В (степень ≥NWC/2).
         # При нечётном NWC степень и требуемая добавка чётны, см. Петерсен.
         return [Bound(2, 2, "По §§3.1, 3.2 и прил. В. По паросочетанию на каждую пару колёс")]
+    if p.n == 2 * p.k + 2 and p.k % 4 in (0, 3) and p.l >= p.w - 1 and p.m >= p.w * (p.c - 1):
+        # Промежуточный слой для пары из разных колёс можно выбрать
+        # в другой копии даже при W=2. Всего имеется WC≥4 слоёв.
+        return [Bound(2, 2, "§3.3 и §4.1. Инволюция между всеми парами колёс блока", twin_edges)]
     if p.w == 3 and p.l == 1 and p.k == p.n - 1 and p.c > 2 and _three_many(p):
         return [Bound(2, 2, "По §4.3. Сильные связи между цилиндрами образуют паросочетание или цикл")]
     out = []
@@ -456,6 +476,9 @@ def block_bounds(p: Spec) -> list[Bound]:
             out.append(Bound(3, None, "§4.4. Разрез по колесу и его образ не покрывают все пары"))
     if p.w == 3 and p.l == 1 and _three_missing(p):
         out.append(Bound(3, None, "По §4.3. Не хватает посредников между половинами трёх колёс"))
+    elif p.w == 3 and p.l == 1 and p.c == 2 and p.k < p.n - 1 and _near_threshold(p.n, p.m):
+        # Даже после замены всех колёс полными двух шагов недостаточно.
+        out.append(Bound(3, None, "§4.3. Теорема 4.7 о потерях покрытия для полных слоёв"))
     if p.c == 2 and p.w == 3 and p.l == 1 and p.k == p.n - 1:
         out.append(_three_full(p.n, p.m))
     elif (witness := _partners(p)) is not None:

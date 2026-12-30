@@ -8,7 +8,7 @@ from math import isfinite
 from pathlib import Path
 from time import monotonic
 
-from . import free_double, free_many, rules
+from . import free_bit_pairs, free_double, free_many, rules
 from .codec import all_edges
 from .free_block import _covering_shifts, block_bounds, block_template, recursive_edges, two_full_bound
 from .free_cylinder import _SIX_FOURS, cylinder_bounds
@@ -68,6 +68,25 @@ def _two_steps_possible(p: Spec) -> bool:
     return outside + max(p.w * residual, span * _returns(p.m, p.c - 1)) <= span * p.m * (p.m - 1)
 
 
+def _contacts_exclude_three(p: Spec) -> bool:
+    """Группы партнёров (гл. 4). Диаметр ≤3 при M=1 и C≥4.
+
+    В неполном цилиндре каждая группа контактов содержит ≥2 вершины.
+    При степени 2C−5 размеры всех групп равны двум и партнёр единственного
+    соседа в выделенной группе задаёт перестановку с циклами длины 3t.
+    Поэтому 3 делит 2C(C−1). Проверяем необходимые условия без выбора
+    основания. Для полного цилиндра разрешены одноэлементные группы.
+    """
+    size, degree = p.n * p.w, p.k + p.l
+    if p.m != 1 or p.c < 4 or degree == size - 1:
+        return False
+    return (
+        size < 2 * (p.c - 1)
+        or degree < 2 * p.c - 5
+        or (degree == 2 * p.c - 5 and (size != 2 * (p.c - 1) or p.c % 3 == 2))
+    )
+
+
 def _route_bound(p: Spec) -> int:
     """Обобщение §4.1 на пути любой длины без немедленного возврата.
 
@@ -81,6 +100,19 @@ def _route_bound(p: Spec) -> int:
         return 1
     if _two_steps_possible(p):
         return 2
+    # Трём непересекающимся классам целей достаточно выделить маршруты
+    # только с одним переходом соответствующего уровня, а для своего
+    # колеса — без переходов. При внутренней степени d и внешней q
+    # получаем q(1 + 2d + 2d(d−1) + d²) = q(1 + 3d²) маршрутов длины ≤3.
+    # Значит, проверка всех объединений классов на глубине 3 уже проходит.
+    # Это сокращает подсчёт путей, но не доказывает существование графа.
+    degree = p.k + p.l
+    if (
+        p.k * (1 + p.k * (p.k - 1)) >= p.n - 1
+        and p.l * (1 + 3 * p.k * p.k) >= p.n * (p.w - 1)
+        and p.m * (1 + 3 * degree * degree) >= p.n * p.w * (p.c - 1)
+    ):
+        return 3
     quotas = (p.k, p.l, p.m)[: p.stage]
     copies = (1, p.w, p.c)
     counts = (p.n - 1, p.n * (p.w - 1), p.n * p.w * (p.c - 1))
@@ -158,9 +190,15 @@ _MATCHED = Bound(2, 2, "Паросочетания для каждой пары 
 _RULER = Bound(2, 2, "Разностная линейка и замена петель, engine/free_wheel.py")
 _PACK = Bound(2, 2, "Упаковка пропусков двух цилиндров", free_double.edges)
 _MANY = Bound(2, 2, "Разделение пропусков копий циклическим сдвигом", free_many.edges)
+_LIFT = Bound(2, 2, "Продолжение паросочетания двух цилиндров на каждую пару копий", free_many.lift_edges)
+
+
+_TWO_BITS = Bound(2, 2, "НИР §4.7, два типа паросочетаний между колёсами", free_bit_pairs.edges)
 
 
 def _immediate(p):
+    if p.n == 2 * p.k + 2 and free_bit_pairs.applicable(p):
+        return _TWO_BITS
     degree, others = p.k + p.l + p.m, p.n * p.w * p.c - 1
     if 2 * degree >= others:
         return _COMPLETE if degree == others else _DENSE
@@ -173,8 +211,12 @@ def _immediate(p):
         return _MATCHED
     if p.c == 2 and free_double.guaranteed(p):
         return _PACK if others < 128 else Bound(2, 2, _PACK.reason)
-    if p.c > 2 and free_many.diameter(p):
-        return _MANY if others < 128 else Bound(2, 2, _MANY.reason)
+    # Эти построения работают за пределами малых шаблонов (128).
+    # Выдаём рёбра в общей области явных конструкций из _search.
+    if p.c >= 2 and free_many.diameter(p):
+        return _MANY if others < 2048 else Bound(2, 2, _MANY.reason)
+    if p.c > 2 and free_many.lift_possible(p):
+        return _LIFT if others < 2048 else Bound(2, 2, _LIFT.reason)
     return None
 
 
@@ -243,6 +285,10 @@ def _additional_bounds(p):
         append_bounds(p, limits, 2)
         if _settled(limits):
             return limits
+    if p.m == 1 and moore < 4 and _contacts_exclude_three(p):
+        limits.append(Bound(4, None, "Группы партнёров при M=1 и C≥4"))
+        if _settled(limits):
+            return limits
     if p.stage > 1 and (value := _route_bound(p)) > moore:
         limits.append(Bound(value, None, "Подсчёт путей по типам переходов и целям"))
         if _settled(limits):
@@ -303,7 +349,7 @@ def _paired_block(p):
 
     q, remainder = divmod(p.m, p.c - 1)
     if remainder:
-        return None
+        return switch_edges(p)
     pair = Spec(p.n, p.k, p.w, p.l, 2, q)
     for construct in (full_edges, three_edges, switch_edges):
         graph = construct(pair)
@@ -325,7 +371,7 @@ def _candidates(p, target, deadline):
     from .free_joint import joint_edges
 
     if (graph := joint_edges(p)) is not None:
-        yield graph, "Конструкция из двух групп по приложению В"
+        yield graph, "Групповая конструкция по приложению В"
     if p.degree == p.size - 1:
         from itertools import combinations
 
@@ -394,7 +440,12 @@ def _candidates(p, target, deadline):
             )
     if p.stage > 1 and p.size <= 128:
         yield recursive_edges(p), "Аффинное соединение копий на каждом уровне"
-    if p.stage < 3 and p.size <= 256:
+    if p.w == 2 and p.c == 1 and target == 2:
+        from .prism_involutions import candidate
+
+        if (graph := candidate(p, deadline)) is not None:
+            yield graph, "Циркулянты с покрытием недостающих смещений двумя переходами"
+    if p.stage < 3 and p.size <= 256 and _complete_layers is not None:
         if p.stage == 2:
             from . import solver
 
@@ -452,16 +503,19 @@ def _threshold(p, target, deadline):
     # переносят нижнюю оценку старой серии Q на более широкий класс.
     kind = _finite_check(p, target)
     if kind == "repeats":
-        # Вычислительная лемма, а не формула. Обе проверки запускаются
-        # в tests/test_free_53.py. В режиме seconds=0 лемму не учитываем.
-        return (
-            "UNSAT",
-            None,
-            (
-                "Ранее доказанный запрет для K₃,₃ и призмы. Воспроизведение в "
-                "research/check_repeats.cpp и research/check_deficit.cpp"
-            ),
-        )
+        # Отсутствие нативной проверки либо незаконченный обход не
+        # исключают порог. Независимое доказательство: check_deficit.cpp.
+        try:
+            from ._native import free_repeats_verified
+
+            budget = float("inf") if deadline is None else deadline - monotonic()
+            verified = budget > 0 and free_repeats_verified(budget)
+        except (ImportError, MemoryError):
+            verified = False
+        if deadline is not None and monotonic() >= deadline:
+            return "UNKNOWN", None, "Истёк срок проверки повторов путей в пяти слоях"
+        if verified:
+            return "UNSAT", None, "Перебраны контакты пяти слоёв для K₃,₃ и треугольной призмы"
     if kind == "triangles":
         from . import free_sixteen
 
@@ -544,7 +598,7 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
         pair = _complete_layers(p.n, p.l, p.c, p.m)
         if pair is not None and pair[0] == hi:
             result = _result(p, lo, hi, low_reason, high_reason, [])
-            result.update(edges=pair[1], witness_diameter=hi)
+            result.update(edges=pair[1], witness_diameter=hi, witness_source="Паросочетания полных слоёв")
             return result
     graph = None
     if edges and upper.builder is not None and (deadline is None or monotonic() < deadline):
@@ -557,6 +611,7 @@ def minimize(p: Spec, *, seconds: float | None = None, edges: bool = False) -> d
 def _search(p, lo, hi, low_reason, high_reason, edges, deadline, witness=None):
     """Поиск нужен только при открытом интервале или запросе списка рёбер."""
     steps = []
+    witness_source = high_reason if witness is not None else None
     stop = None
 
     def pending():
@@ -571,7 +626,7 @@ def _search(p, lo, hi, low_reason, high_reason, edges, deadline, witness=None):
         for graph, source in _candidates(p, lo, deadline):
             d = check_graph(p, graph)
             if d <= hi:
-                witness = graph
+                witness, witness_source = graph, source
                 if d < hi:
                     hi, high_reason = d, source
             if not pending() or not time_left():
@@ -595,7 +650,7 @@ def _search(p, lo, hi, low_reason, high_reason, edges, deadline, witness=None):
             d = check_graph(p, graph)
             if d > target:
                 raise RuntimeError("Полученный граф нарушает проверяемый порог")
-            witness = graph
+            witness, witness_source = graph, detail
             if d < hi:
                 hi, high_reason = d, f"Граф проверен, диаметр {d}. {detail}"
         else:
@@ -608,6 +663,7 @@ def _search(p, lo, hi, low_reason, high_reason, edges, deadline, witness=None):
         result["stop"] = stop
     if edges:
         result["edges"] = witness
+        result["witness_source"] = witness_source
         result["witness_diameter"] = hi if witness is not None else None
     return result
 

@@ -16,6 +16,7 @@
 #include "free_construct.hpp"
 #include "free_complete.hpp"
 #include "free_cuts.hpp"
+#include "free_repeats.hpp"
 namespace py = pybind11;
 void bind_exact(py::module_&);
 void bind_search(py::module_&);
@@ -24,6 +25,7 @@ void bind_search(py::module_&);
 /// @param[in,out] m Модуль, в который добавляются описание и функции.
 PYBIND11_MODULE(_native, m) {
     m.doc() = "Graph Research Engine native algorithms";
+    m.attr("free_construction_kinds") = gre::witness::construction_kinds;
     m.def("free_odd_wheel", &gre::witness::odd_wheel,
           "Checked two-row construction with one deleted position.");
     m.def("free_diameter", &gre::witness::diameter,
@@ -32,6 +34,8 @@ PYBIND11_MODULE(_native, m) {
           "Diameter of a fixed construction, zero on failure.");
     m.def("free_complete_layers", &gre::witness::complete_layers,
           "Build and verify two complete layers per cylinder.");
+    m.def("free_repeats_verified", &gre::repeats::verified, py::call_guard<py::gil_scoped_release>(),
+          "Replay the five-wheel obstruction within the given time budget.");
     m.def("free_cuts_verified", &free_cuts_verified,
           "Verify the cut obstruction for the three-layer cylinder.");
 #ifdef GRE_exact

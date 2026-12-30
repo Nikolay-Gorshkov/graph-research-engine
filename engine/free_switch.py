@@ -1,4 +1,4 @@
-"""Конечный цилиндр из §4.5 НИР v12 и две его копии с диаметром блока два."""
+"""Конечный цилиндр из §4.5 НИР v13 и его копии с диаметром блока два."""
 
 from itertools import combinations
 
@@ -51,7 +51,7 @@ def _relations(s: int, u: int, a: int, b: int):
 
 def switch_edges(p: Spec) -> list[tuple[int, int]] | None:
     """Выдать все рёбра блока после переключений в одной копии шаблона."""
-    if p.c != 2 or p.m != 1 or p.size > 256 or not _switch(p):
+    if p.c < 2 or p.m < p.c - 1 or not _switch(p):
         return None
     s, u = p.n // 4, p.w // 2
     a = p.k - 2 * s + 1
@@ -96,4 +96,8 @@ def switch_edges(p: Spec) -> list[tuple[int, int]] | None:
     for x, (w, i, r) in enumerate(vertices):
         partner = w ^ (i // 2) ^ labels[r], (i + 1) % 4, r
         edges.append((x, size + number[partner]))
+    if (p.c, p.m) != (2, 1):
+        from .free_many import lift_matching
+
+        return lift_matching(p, edges)
     return sorted(edges)

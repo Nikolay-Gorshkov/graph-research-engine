@@ -9,6 +9,7 @@ from math import isqrt
 
 from . import prism_shifts, prism_sums
 from .free_cylinder import _sum_three
+from .free_double import _factors
 from .free_model import Spec
 
 
@@ -159,18 +160,14 @@ def dense_edges(p: Spec):
             base.extend(((i - j) % m, (i + j) % m) for j in range(1, s))
         labels = [i * (s - 1) % m for i in range(m)] + [m]
         image = labels[1:m] + [labels[0], m]
-    elif 2 * k == n - 1:
-        # N=4u+1, самодополнительное колесо из _dense_matching.
-        u = n // 4
-        a, b, d, e = [list(range(i * u, i * u + u)) for i in range(4)]
-        z = n - 1
-        order = [z] + [v for pair in (*zip(a, b), *zip(d, e)) for v in pair]
-        base = [(x, y) for left, right in ((a, b), (b, d), (d, e)) for x in left for y in right]
-        base.extend((x, y) for group in (a, e) for x in group for y in group if x < y)
-        base.extend((z, x) for x in a + e)
-        labels, image = list(range(n)), d + a + e + b + [z]
     else:
-        return None
+        # N=2h+1. Берём последние K/2 циклов Уолецкого из h.
+        # Пропущено h−K/2 ≤ ⌊h/2⌋ первых циклов. Сдвиг индексов
+        # на ⌊h/2⌋ переводит их в выбранные. Нумерацию по последнему
+        # циклу и перестановку в этой же нумерации уже даёт _factors.
+        factors, positions, image = _factors(n)
+        order = labels = range(n)
+        base = [(positions[x], positions[y]) for row in factors[n - 1 - k :: 2] for x, y in enumerate(row)]
 
     # Для чётного n в порядке labels первый столбец циклически
     # сдвигает 0..n-2 на 1. Резервный столбец (сдвиг аргумента на 1)

@@ -23,7 +23,10 @@ def test_word_boundaries(n):
     _check(Spec(n, 4, 2, 1), edges, (n // 2 + 1) // 2 + 1)
 
 
-@pytest.mark.parametrize("n,k", [(4, 3), (6, 3), (8, 4), (9, 4), (10, 7), (13, 6), (16, 8), (20, 13)])
+@pytest.mark.parametrize(
+    "n,k",
+    [(4, 3), (5, 4), (6, 3), (7, 4), (8, 4), (9, 4), (9, 6), (10, 7), (13, 6), (15, 8), (16, 8), (20, 13)],
+)
 def test_dense_construction(n, k):
     for w, c in ((2, 1), (3, 2), (3, 3), (4, 3), (3, 4)):
         for extra in (0, 1, 2, 3):
@@ -33,6 +36,15 @@ def test_dense_construction(n, k):
                 continue
             p = Spec(n, k, w, l, c, m)
             _check(p, dense_edges(p), 1 if p.degree == p.size - 1 else 2)
+
+
+def test_odd_dense_block_has_direct_witness():
+    from engine.free_minimum import minimize
+
+    p = Spec(15, 8, 4, 6, 2, 5)
+    result = minimize(p, seconds=2, edges=True)
+    assert result["checks"] == [] and result["minimum"] == 2
+    _check(p, result["edges"], 2)
 
 
 @pytest.mark.parametrize("bad", [(True, 2), (1 << 512, 2), (-1, 0), (0, 8), (1, 1), (2,), [1, 0], None])

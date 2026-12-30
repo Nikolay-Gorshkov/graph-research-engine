@@ -47,7 +47,7 @@ def references(reason):
 
 
 def _method(result):
-    if any(check["status"] == "UNSAT" for check in result["checks"]):
+    if any(check["status"] == "UNSAT" for check in result.get("checks", ())):
         return "Точная проверка порога"
     upper = result["upper_reason"]
     if upper.startswith("Граф проверен, диаметр"):
@@ -88,7 +88,7 @@ def solve(p, seconds, edges):
         vertex_count=p.size,
         edge_count=p.size * p.degree // 2,
         method=_method(result),
-        threshold_search=bool(result["checks"]),
+        threshold_search=bool(result.get("checks")),
         references=["§1.4, алгоритм 1", *references(reasons)],
         basis_diameters=values,
         verification="verified" if values else "no_witness" if edges else "not_requested",

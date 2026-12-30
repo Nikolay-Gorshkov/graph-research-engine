@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="208" viewBox="0 0 860 208" role="img" aria-labelledby="title description">
+  <title id="title">Два кратчайших пути из вершины 0 в вершину 12</title>
+  <desc id="description">В первом цилиндре путь идёт через вершины 6 и 33. В блоке достаточно пройти через вершину 45 второго цилиндра. Показаны все рёбра между этими пятью вершинами.</desc>
+  <rect width="860" height="208" rx="14" fill="#f1f5fb"/>
+  <path d="M0 104H860V194Q860 208 846 208H14Q0 208 0 194Z" fill="#eaf7f2"/>
+  <path d="M0 104H860" stroke="#90a5b7" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <g stroke-width="4" fill="none" stroke-linejoin="round">
+    <path d="M248 52H638" stroke="#315796"/>
+    <path d="M248 52L443 156L638 52" stroke="#08725d"/>
+  </g>
+  <g fill="#fff" stroke-width="3" stroke="#315796">
+    <circle cx="248" cy="52" r="23"/>
+    <circle cx="378" cy="52" r="23"/>
+    <circle cx="508" cy="52" r="23"/>
+    <circle cx="638" cy="52" r="23"/>
+    <circle cx="443" cy="156" r="23" stroke="#08725d"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="21">
+    <g text-anchor="middle" fill="#172f47">
+      <text x="248" y="59">0</text>
+      <text x="378" y="59">6</text>
+      <text x="508" y="59">33</text>
+      <text x="638" y="59">12</text>
+      <text x="443" y="163">45</text>
+    </g>
+    <g fill="#264b87">
+      <text x="28" y="59">1-й цилиндр</text>
+      <text x="832" y="59" text-anchor="end">3 ребра</text>
+    </g>
+    <g fill="#075f4e">
+      <text x="28" y="163">2-й цилиндр</text>
+      <text x="832" y="163" text-anchor="end">2 ребра</text>
+    </g>
+  </g>
+</svg>
